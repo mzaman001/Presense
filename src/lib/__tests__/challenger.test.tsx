@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "./test-utils";
 import { TEST_USER } from "./test-utils";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import ThreadDetailPage from "@/app/(app)/think/[id]/page";
+import { ThreadView } from "@/app/(app)/think/[id]/ThreadView";
 import { useAppStore } from "@/store/useAppStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -67,6 +67,8 @@ function mockSupabaseQuery(
   data: unknown = null,
   error: unknown = null,
 ): MockQuery {
+  // Like Supabase: a list, unless single() asked for the one row.
+  const rows = data === null || Array.isArray(data) ? data : [data];
   const query: MockQuery = {
     select: vi.fn().mockImplementation(() => query),
     eq: vi.fn().mockImplementation(() => query),
@@ -78,15 +80,18 @@ function mockSupabaseQuery(
     update: vi.fn().mockImplementation(() => query),
     insert: vi.fn().mockImplementation(() => query),
     delete: vi.fn().mockImplementation(() => query),
-    single: vi.fn().mockImplementation(() => query),
+    single: vi.fn().mockImplementation(() => ({
+      ...query,
+      then: (resolve: (r: unknown) => unknown) => resolve({ data, error }),
+    })),
     maybeSingle: vi.fn().mockImplementation(() => query),
     then: vi.fn().mockImplementation((onfulfilled) => {
-      return Promise.resolve(onfulfilled({ data, error }));
+      return Promise.resolve(onfulfilled({ data: rows, error }));
     }),
   };
   query.then = vi
     .fn()
-    .mockImplementation((resolve) => resolve({ data, error }));
+    .mockImplementation((resolve) => resolve({ data: rows, error }));
   return query;
 }
 
@@ -168,7 +173,11 @@ describe("Phase 5 Challenger - Think Thread Entry Persistence", () => {
       let unmount: () => void;
       await act(async () => {
         const res = render(
-          <ThreadDetailPage params={Promise.resolve({ id: "thread-123" })} />,
+          <ThreadView
+            id="thread-123"
+            threadPromise={Promise.resolve(undefined)}
+            clock={{ timeZone: "UTC", now: Date.now() }}
+          />,
           { wrapper },
         );
         unmount = res.unmount;
@@ -212,10 +221,16 @@ describe("Phase 5 Challenger - Think Thread Entry Persistence", () => {
         return mockSupabaseQuery([]);
       });
 
+      // As after a reload.
+      queryClient.clear();
       await act(async () => {
         unmount();
         render(
-          <ThreadDetailPage params={Promise.resolve({ id: "thread-123" })} />,
+          <ThreadView
+            id="thread-123"
+            threadPromise={Promise.resolve(undefined)}
+            clock={{ timeZone: "UTC", now: Date.now() }}
+          />,
           { wrapper },
         );
       });

@@ -17,7 +17,7 @@ import {
 import { RitualOverlay } from "@/components/features/RitualOverlay";
 import { TaskAddPanel } from "@/components/features/TaskAddPanel";
 import { LocationAddPanel } from "@/components/features/LocationAddPanel";
-import ThreadDetailPage from "@/app/(app)/think/[id]/page";
+import { ThreadView } from "@/app/(app)/think/[id]/ThreadView";
 import { InboxView } from "@/app/(app)/inbox/InboxView";
 
 // The page is a Server Component that streams the list; these suites drive
@@ -1040,7 +1040,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
         expect(textareas.length).toBeGreaterThan(0);
       });
 
-      it("should integrate react-textarea-autosize in ThreadDetailPage entry inputs", async () => {
+      it("should integrate react-textarea-autosize in the thread's entry input", async () => {
         vi.useRealTimers();
         mockSupabase.from.mockImplementation((table: string) => {
           if (table === "threads") {
@@ -1059,8 +1059,10 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
         await act(async () => {
           render(
             <React.Suspense fallback={<div>Loading...</div>}>
-              <ThreadDetailPage
-                params={Promise.resolve({ id: "thread-123" })}
+              <ThreadView
+                id="thread-123"
+                threadPromise={Promise.resolve(undefined)}
+                clock={{ timeZone: "UTC", now: Date.now() }}
               />
             </React.Suspense>,
             { wrapper },

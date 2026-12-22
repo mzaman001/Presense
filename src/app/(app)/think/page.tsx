@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase-server";
+import { loadRequestClock } from "@/lib/request-clock";
 import { fetchThreads } from "@/lib/think-threads";
-import { PageSkeleton } from "@/components/ui/Skeleton";
+import { ContextualTip } from "@/components/ui/ContextualTip";
+import { ThinkHeader, ThinkLoading } from "./ThinkHeader";
 import { ThinkView } from "./ThinkView";
 
 /**
@@ -25,22 +27,22 @@ async function loadActiveThreads() {
   }
 }
 
-export default function ThinkPage() {
+export default async function ThinkPage() {
+  const threads = loadActiveThreads();
+  const clock = await loadRequestClock();
   return (
-    <Suspense
-      fallback={
-        <div className="py-6">
-          <PageSkeleton count={4} type="card" />
-        </div>
-      }
-    >
-      <ThinkView
-        threadsPromise={loadActiveThreads()}
-        // A Server Component renders once per request; this is that
-        // request's time, which the client reuses for relative dates.
-        // eslint-disable-next-line react-hooks/purity
-        renderedAt={Date.now()}
+    <div className="relative">
+      <ThinkHeader />
+      {/* Outside the boundary: it's the page's largest text, and it doesn't
+          wait for the threads. */}
+      <ContextualTip
+        id="think_space"
+        title="Threads for ongoing ideas"
+        description="Keep ideas and journals in threads. Old ones resurface when they're worth another look."
       />
-    </Suspense>
+      <Suspense fallback={<ThinkLoading />}>
+        <ThinkView threadsPromise={threads} clock={clock} />
+      </Suspense>
+    </div>
   );
 }

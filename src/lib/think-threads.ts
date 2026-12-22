@@ -7,9 +7,18 @@ export interface Thread {
   id: string;
   title: string;
   color_accent: string;
-  entries: Array<{ text: string; created_at: string; starred?: boolean }>;
+  entries: Array<{
+    text: string;
+    created_at: string;
+    starred?: boolean;
+    /** Set when this entry is the task the thread led to, not a thought. */
+    task_id?: string;
+  }>;
   stale_prompt: string | null;
+  /** When "Worth another look" was last answered with "Not now". */
+  stale_prompt_at?: string | null;
   last_updated: string;
+  created_at?: string;
   status: string;
   is_pinned: boolean;
 }
@@ -45,6 +54,25 @@ export async function fetchThreads(
     .order("last_updated", { ascending: false });
   if (error) throw error;
   return (data as unknown as Thread[]) ?? [];
+}
+
+/** One thread, kept next to the lists so the same changes refresh it. */
+export const threadQueryKey = (id: string) => ["threads", "one", id] as const;
+
+/** One thread by id, or null when there's no such thread. */
+export async function fetchThread(
+  supabase: SupabaseClient<Database>,
+  id: string,
+): Promise<Thread | null> {
+  const { data, error } = await supabase
+    .from("threads")
+    .select("*")
+    .eq("id", id)
+    .single();
+  // No row, or an address that isn't an id at all.
+  if (error?.code === "PGRST116" || error?.code === "22P02") return null;
+  if (error) throw error;
+  return data as unknown as Thread | null;
 }
 
 export type ThreadEntry = Thread["entries"][number];
@@ -127,4 +155,78 @@ export async function removeThreadEntry(
   });
   if (error) throw error;
   return (data as unknown as ThreadEntry[]) ?? [];
+}
+
+const UNTITLED = "Untitled Thread";
+export const isUntitled = (title: string) => title.startsWith(UNTITLED);
+
+/**
+ * Starts an empty thread and returns its id. Titles are unique per person
+ * (idx_threads_user_title_unique), so a second untitled one gets a number:
+ * it used to fail with "Failed to create thread".
+ */
+export async function createThread(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<string> {
+  for (let n = 1; ; n++) {
+    const { data, error } = await supabase
+      .from("threads")
+      .insert({
+        user_id: userId,
+        title: n === 1 ? UNTITLED : `${UNTITLED} ${n}`,
+        color_accent: "#e3875f",
+        is_pinned: false,
+      })
+      .select("id")
+      .single();
+    if (data) return data.id;
+    if (error?.code !== "23505" || n >= 50) throw error;
+  }
+}
+
+/**
+ * Adds a line to a day's note, starting the note if it's the day's first.
+ * Returns the note's id.
+ */
+export async function addToDailyNote(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  title: string,
+  text: string,
+): Promise<string> {
+  const find = () =>
+    supabase
+      .from("threads")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("title", title)
+      .neq("status", "deleted")
+      .limit(1);
+  const found = await find();
+  if (found.error) throw found.error;
+  let id = found.data?.[0]?.id;
+  if (!id) {
+    const { data, error } = await supabase
+      .from("threads")
+      .insert({
+        user_id: userId,
+        title,
+        color_accent: "#E5B41E",
+        is_pinned: false,
+      })
+      .select("id")
+      .single();
+    // Another device started it in between.
+    const started =
+      data?.id ??
+      (error?.code === "23505" ? (await find()).data?.[0]?.id : undefined);
+    if (!started) throw error ?? new Error("Couldn't start today's note");
+    id = started;
+  }
+  await appendThreadEntry(supabase, id, {
+    text,
+    created_at: new Date().toISOString(),
+  });
+  return id;
 }

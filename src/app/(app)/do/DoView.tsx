@@ -1,6 +1,7 @@
 "use client";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Enso } from "@/components/ui/Enso";
+import { useAccountClock } from "@/hooks/useAccountClock";
 import type { TaskRecord } from "@/lib/task-cache";
 import { useUserId } from "@/components/providers/SessionProvider";
 import { DoTrail } from "@/components/ui/DoTrail";
@@ -73,8 +74,7 @@ import {
   fetchArchivedPage,
 } from "@/lib/do-tasks";
 import { bucketTasks, type Clock as ListClock } from "@/lib/do-buckets";
-import { useShallow } from "zustand/shallow";
-import { DisplayClockProvider, useLiveClock } from "@/lib/display-clock";
+import { DisplayClockProvider } from "@/lib/display-clock";
 import {
   dateKeyIn,
   deviceTimeZone,
@@ -223,15 +223,7 @@ export function DoView({
   // The list is drawn on the server in the saved timezone. The first
   // browser render uses the same clock so hydration matches, then it moves
   // to the device's zone (or the user's chosen one when automatic is off).
-  const { savedZone, automatic } = useAppStore(
-    useShallow((s) => ({
-      savedZone: s.userSettings.timezone,
-      automatic: s.userSettings.timezone_auto !== false,
-    })),
-  );
-  const clock = useLiveClock(serverClock, () =>
-    automatic || !savedZone ? deviceTimeZone() : savedZone,
-  );
+  const clock = useAccountClock(serverClock);
   return (
     <DisplayClockProvider clock={clock}>
       <DoBoard

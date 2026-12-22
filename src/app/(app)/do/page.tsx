@@ -2,8 +2,7 @@ import { Suspense } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase-server";
 import { fetchActiveTasks, fetchDoneTimes } from "@/lib/do-tasks";
-import { getUserSettings } from "@/lib/user-settings-server";
-import { isValidTimeZone } from "@/lib/zoned-date";
+import { loadRequestClock } from "@/lib/request-clock";
 import { DoSkeleton } from "./DoSkeleton";
 import { DoView } from "./DoView";
 
@@ -32,26 +31,8 @@ async function load<T>(
   }
 }
 
-/**
- * The timezone and moment the list is drawn for. The settings row is the
- * layout's, cached for the request, so this costs no extra query. With
- * automatic timezone on (the default) it already matches the device.
- */
-async function loadClock() {
-  const supabase = await createClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const settings = session ? await getUserSettings(session.user.id) : null;
-  const zone = settings?.timezone;
-  return {
-    timeZone: zone && isValidTimeZone(zone) ? zone : "UTC",
-    now: Date.now(),
-  };
-}
-
 export default async function DoPage() {
-  const clock = await loadClock();
+  const clock = await loadRequestClock();
   return (
     <Suspense fallback={<DoSkeleton />}>
       <DoView

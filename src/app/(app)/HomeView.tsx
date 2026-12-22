@@ -34,18 +34,10 @@ import { skyFor } from "@/lib/sky";
 import { PomodoroTimer } from "@/components/layout/DynamicModals";
 import { greetingFor, hourIn } from "@/lib/greeting";
 import { preloadRitualOverlay } from "@/components/layout/RitualOverlayDynamic";
+import { useAccountClock } from "@/hooks/useAccountClock";
 import type { Clock as ListClock } from "@/lib/do-buckets";
-import {
-  DisplayClockProvider,
-  useDisplayClock,
-  useLiveClock,
-} from "@/lib/display-clock";
-import {
-  dateKeyIn,
-  deviceTimeZone,
-  formatLongDate,
-  formatShortDate,
-} from "@/lib/zoned-date";
+import { DisplayClockProvider, useDisplayClock } from "@/lib/display-clock";
+import { dateKeyIn, formatLongDate, formatShortDate } from "@/lib/zoned-date";
 import { DAY_NAMES } from "@/lib/week-words";
 import { useDashboardRows } from "@/hooks/useDashboardRows";
 import { withPreload } from "@/lib/preloadable";
@@ -172,15 +164,7 @@ export function HomeView({
   // Home is drawn on the server in the saved timezone; the browser's first
   // render reuses that clock so hydration matches, then follows the device
   // (or the user's chosen zone when automatic timezone is off).
-  const { savedZone, automatic } = useAppStore(
-    useShallow((s) => ({
-      savedZone: s.userSettings.timezone,
-      automatic: s.userSettings.timezone_auto !== false,
-    })),
-  );
-  const clock = useLiveClock(serverClock, () =>
-    automatic || !savedZone ? deviceTimeZone() : savedZone,
-  );
+  const clock = useAccountClock(serverClock);
   const [showReview, setShowReview] = useState(false);
   return (
     <DisplayClockProvider clock={clock}>
