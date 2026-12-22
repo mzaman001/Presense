@@ -2,8 +2,7 @@
 
 import { useAppStore } from "@/store/useAppStore";
 import { useShallow } from "zustand/shallow";
-import { Avatar } from "@/components/ui/Avatar";
-import { avatarAccentFallback } from "@/components/layout/Navigation";
+import { Avatar, chosenAvatarColor } from "@/components/ui/Avatar";
 import { Search, Inbox, Menu, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -22,8 +21,13 @@ export function MobileTopBar() {
   // bar stays quiet at the top and only names the page once you've
   // scrolled past it. Passive listener, state only changes on threshold.
   const [scrolled, setScrolled] = useState(false);
+  // Anything under the bar at all: it turns from clear to solid.
+  const [lifted, setLifted] = useState(false);
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 48);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 48);
+      setLifted(window.scrollY > 4);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -56,6 +60,7 @@ export function MobileTopBar() {
   return (
     <header
       data-scrolled={scrolled ? "true" : "false"}
+      data-lifted={lifted ? "true" : "false"}
       className="mobile-top-bar fixed top-0 left-0 z-40 flex w-full items-center justify-between gap-2 md:hidden"
       style={{
         height: "calc(var(--mobile-top-bar-h) + env(safe-area-inset-top, 0px))",
@@ -132,7 +137,7 @@ export function MobileTopBar() {
         >
           <Avatar
             name={displayName}
-            color={userSettings.avatar_color || avatarAccentFallback()}
+            color={chosenAvatarColor(userSettings.avatar_color)}
             size="sm"
           />
         </button>

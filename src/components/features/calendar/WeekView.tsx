@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { format, addDays, isToday, parseISO } from "date-fns";
 import { CalendarTaskChip } from "./CalendarTaskChip";
+import { openingHour } from "@/lib/calendar-scroll";
 import { cn } from "@/lib/utils";
 import { Plus } from "lucide-react";
 
@@ -212,16 +213,21 @@ export function WeekView({
     return () => clearInterval(interval);
   }, []);
 
-  // Auto-scroll to 8am on mount
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = 8 * HOUR_HEIGHT - 48;
-    }
-  }, [weekStart]);
-
   const viewDays = Array.from({ length: days }, (_, i) =>
     addDays(weekStart, i),
   );
+
+  // Open near now (or on the morning, for other weeks). Keyed on the dates,
+  // not the Date object: the parent makes a new one on every render, and
+  // jumping back mid-scroll would fight the user.
+  const showsToday = viewDays.some((day) => isToday(day));
+  const rangeKey = `${format(weekStart, "yyyy-MM-dd")}/${days}`;
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop =
+        openingHour(showsToday, new Date()) * HOUR_HEIGHT;
+    }
+  }, [rangeKey, showsToday]);
 
   // PERF-16: index tasks by their deadline day once per render instead of
   // scanning the full list + parsing deadlines for all-day rows, timed
@@ -262,7 +268,9 @@ export function WeekView({
   return (
     <div
       ref={scrollRef}
-      className="relative h-full overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
+      // Its own height, so the hours scroll under the day names. Sized by
+      // its content it never scrolled, and always opened at midnight.
+      className="relative max-h-[max(420px,calc(100dvh-280px))] overflow-auto overscroll-contain rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
       tabIndex={-1}
     >
       <div
@@ -314,7 +322,7 @@ export function WeekView({
           className="sticky left-0 z-30 flex items-center justify-end border-r border-b border-[var(--color-border)] bg-[var(--color-surface)] py-2 pr-2"
           style={{ gridColumn: 1, gridRow: 2, top: 76 }}
         >
-          <span className="text-caption font-semibold tracking-wider text-[var(--color-text-3)] uppercase">
+          <span className="text-caption font-medium whitespace-nowrap text-[var(--color-text-3)]">
             All day
           </span>
         </div>

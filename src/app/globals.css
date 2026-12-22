@@ -611,6 +611,11 @@
   color-scheme: light;
 }
 
+/* Custom :hover styles sit inside @media (hover: hover), as Tailwind's own
+   hover: variants do: a touch screen keeps :hover on whatever was tapped
+   last, so after a check-off the row that slid into its place looked
+   selected. */
+
 /* === MENUS & SELECTS ===
    One look for every floating list: a raised panel with 4px of inner
    padding, rounded rows, a quiet hover, and the selected row marked by a
@@ -635,9 +640,11 @@
     background-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
 }
-.select-trigger:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-input-focus);
+@media (hover: hover) {
+  .select-trigger:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-input-focus);
+  }
 }
 .select-trigger[data-open],
 .select-trigger:focus-visible {
@@ -681,13 +688,18 @@
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out);
 }
-.select-option:hover,
 .select-option:focus-visible,
-.dropdown-item:hover,
 .dropdown-item:focus-visible {
   outline: none;
   background: var(--surface-hover);
   color: var(--text-1);
+}
+@media (hover: hover) {
+  .select-option:hover,
+  .dropdown-item:hover {
+    background: var(--surface-hover);
+    color: var(--text-1);
+  }
 }
 .select-option[aria-selected="true"],
 .dropdown-item.selected {
@@ -874,10 +886,17 @@ h6 {
     position: relative;
   }
 
+  /* Clear at the top of the page, so the sky runs behind it; solid as soon
+     as anything scrolls underneath (data-lifted). */
   .mobile-top-bar {
-    background: var(--bg-base);
+    background-color: transparent;
     border-bottom: 1px solid transparent;
-    transition: border-color var(--dur-base) var(--ease-out);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-base) var(--ease-out);
+  }
+  .mobile-top-bar[data-lifted="true"] {
+    background-color: var(--bg-base);
   }
   .mobile-top-bar[data-scrolled="true"] {
     border-bottom-color: var(--border-subtle);
@@ -924,9 +943,11 @@ h6 {
     color: var(--text-muted);
   }
 
-  .input:hover {
-    background: var(--surface-input-focus);
-    border-color: var(--border-strong);
+  @media (hover: hover) {
+    .input:hover {
+      background: var(--surface-input-focus);
+      border-color: var(--border-strong);
+    }
   }
 
   .input:focus {
@@ -1011,9 +1032,11 @@ h6 {
       background var(--transition-fast);
   }
 
-  .tag-pill .remove:hover {
-    color: var(--text-1);
-    background: var(--surface-active);
+  @media (hover: hover) {
+    .tag-pill .remove:hover {
+      color: var(--text-1);
+      background: var(--surface-active);
+    }
   }
 
   /* === TOGGLE SYSTEM === */
@@ -1055,13 +1078,15 @@ h6 {
     border-color: var(--border-subtle);
     box-shadow: none;
   }
-  .task-card:hover {
-    border-color: var(--border-default);
-    /* Tint over the card's own opaque fill (--surface-hover is translucent). */
-    background-image: linear-gradient(
-      var(--surface-hover),
-      var(--surface-hover)
-    );
+  @media (hover: hover) {
+    .task-card:hover {
+      border-color: var(--border-default);
+      /* Tint over the card's own opaque fill (--surface-hover is translucent). */
+      background-image: linear-gradient(
+        var(--surface-hover),
+        var(--surface-hover)
+      );
+    }
   }
   .task-card-done {
     border-color: color-mix(in srgb, var(--status-done) 40%, transparent);
@@ -1095,13 +1120,15 @@ h6 {
     position: absolute;
     inset: -12px;
   }
-  .task-check:hover {
-    border-color: var(--check-ring, var(--accent));
-    background: color-mix(
-      in srgb,
-      var(--check-ring, var(--accent)) 18%,
-      transparent
-    );
+  @media (hover: hover) {
+    .task-check:hover {
+      border-color: var(--check-ring, var(--accent));
+      background: color-mix(
+        in srgb,
+        var(--check-ring, var(--accent)) 18%,
+        transparent
+      );
+    }
   }
 
   /* === COMPLETION MOMENT ===
@@ -1354,13 +1381,17 @@ h6 {
       background-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  .task-action-play:hover {
-    background: var(--accent-dim);
-    color: var(--accent-text);
+  @media (hover: hover) {
+    .task-action-play:hover {
+      background: var(--accent-dim);
+      color: var(--accent-text);
+    }
   }
-  .task-action-danger:hover {
-    background: var(--status-danger-dim);
-    color: var(--status-danger);
+  @media (hover: hover) {
+    .task-action-danger:hover {
+      background: var(--status-danger-dim);
+      color: var(--status-danger);
+    }
   }
   .task-action:focus-visible {
     outline: 2px solid var(--accent);
@@ -1546,9 +1577,11 @@ h6 {
       color var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out);
   }
-  .sidebar-link:hover {
-    color: var(--text-1);
-    background: var(--surface-hover);
+  @media (hover: hover) {
+    .sidebar-link:hover {
+      color: var(--text-1);
+      background: var(--surface-hover);
+    }
   }
   .sidebar-link.is-active {
     color: var(--text-1);
@@ -1616,9 +1649,11 @@ h6 {
   .sidebar-capture .sidebar-label {
     font-weight: var(--weight-semibold);
   }
-  .sidebar-capture:hover {
-    color: var(--text-on-accent);
-    background: var(--accent-hot);
+  @media (hover: hover) {
+    .sidebar-capture:hover {
+      color: var(--text-on-accent);
+      background: var(--accent-hot);
+    }
   }
   .sidebar-capture:active {
     transform: scale(0.98);
@@ -1694,9 +1729,11 @@ h6 {
     flex-shrink: 0;
     transition: background-color var(--dur-fast) var(--ease-out);
   }
-  .sidebar-account:hover {
-    background: var(--surface-hover);
-    border-radius: var(--radius-md);
+  @media (hover: hover) {
+    .sidebar-account:hover {
+      background: var(--surface-hover);
+      border-radius: var(--radius-md);
+    }
   }
 
   /* --- Mobile dock -------------------------------------------------
@@ -1840,11 +1877,13 @@ h6 {
   .chip:active {
     transform: scale(0.97);
   }
-  .chip:hover {
-    color: var(--text-1);
-    background:
-      linear-gradient(var(--surface-hover), var(--surface-hover)),
-      var(--bg-base);
+  @media (hover: hover) {
+    .chip:hover {
+      color: var(--text-1);
+      background:
+        linear-gradient(var(--surface-hover), var(--surface-hover)),
+        var(--bg-base);
+    }
   }
   .chip[aria-pressed="true"] {
     color: var(--text-1);
@@ -1902,9 +1941,11 @@ h6 {
       width: 100%;
     }
   }
-  .settings-tab:hover {
-    color: var(--text-1);
-    background: var(--surface-hover);
+  @media (hover: hover) {
+    .settings-tab:hover {
+      color: var(--text-1);
+      background: var(--surface-hover);
+    }
   }
   .settings-tab[aria-current="page"] {
     color: var(--text-1);
@@ -1984,8 +2025,10 @@ h6 {
     border-radius: var(--radius-full);
     transition: background-color var(--dur-fast) var(--ease-out);
   }
-  .swatch:hover {
-    background: var(--surface-hover);
+  @media (hover: hover) {
+    .swatch:hover {
+      background: var(--surface-hover);
+    }
   }
   .swatch > span {
     display: block;
@@ -2276,6 +2319,17 @@ h6 {
   color: var(--text-1) !important;
   padding: 12px 16px !important;
   transition-duration: 280ms !important;
+}
+
+/* Undo and other toast actions, in ember instead of sonner's black. */
+[data-sonner-toast] [data-button] {
+  height: 28px !important;
+  padding: 0 12px !important;
+  border-radius: var(--radius-full) !important;
+  background: var(--accent-dim) !important;
+  color: var(--accent-text) !important;
+  font-size: var(--text-ui) !important;
+  font-weight: var(--weight-semibold) !important;
 }
 
 [data-sonner-toast][data-type="success"] {
@@ -2646,8 +2700,10 @@ p {
     background-color var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
-.onb-choice:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .onb-choice:hover {
+    border-color: var(--border-strong);
+  }
 }
 .onb-choice:active {
   transform: scale(0.98);

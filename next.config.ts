@@ -36,6 +36,13 @@ const nextConfig: NextConfig = {
   // which the Rust port doesn't support.
   reactCompiler: true,
   experimental: {
+    // Keeps a visited page's server payload for a minute, so going back to a
+    // tab is instant instead of waiting on the server behind a skeleton
+    // (Do 650-730 ms -> ~155 ms on a throttled phone). What it shows isn't
+    // stale: every view reads its rows from the TanStack Query cache first,
+    // which edits and Realtime keep current and which outlives this (5 min).
+    // Sign-out does a full page load, which drops it.
+    staleTimes: { dynamic: 60 },
     // Turbopack's on-disk caches are on by default in Next 16.3 and reused a
     // stale compile of globals.css: production (Vercel restores .next/cache
     // into each build) shipped new components with the previous stylesheet,

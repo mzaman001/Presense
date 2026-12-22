@@ -67,6 +67,11 @@ where u.email not like '%@presense.app'
 group by u.id order by joined desc;
 ```
 
+## Router cache
+
+- `experimental.staleTimes.dynamic: 60` (`next.config.ts`) keeps a visited page's server payload for a minute, so returning to a tab doesn't wait on the server. On a 4x-throttled phone: Do 650-730 ms -> ~155 ms, Home ~530 -> ~90 (2026-12-22). It's safe because every view reads its rows from the TanStack Query cache before the server's payload. A new page that renders rows straight from the server would show them up to a minute old: read through the query cache, or call `router.refresh()` after the edit.
+- **Sign-out and account deletion must be full page loads** (`window.location.replace`, `SettingsModal`), never `router.push("/login")`: a client navigation would keep the previous account's cached pages in memory.
+
 ## Service worker and reminders
 
 - The worker is `src/app/sw.ts`, bundled and served at `/serwist/sw.js` by the route `src/app/serwist/[path]/route.ts` (`@serwist/turbopack`). Until 2026-10-03 production had **no** worker: `@serwist/next` only hooks webpack, and `next build` uses Turbopack. Don't bring `@serwist/next` back. `public/sw.js` is a stale local leftover if you see one.

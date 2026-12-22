@@ -6,6 +6,7 @@ interface AvatarProps extends React.HTMLAttributes<HTMLDivElement> {
   name?: string;
   initials?: string;
   src?: string;
+  /** A fixed colour. Left out, the avatar follows the theme's accent. */
   color?: string;
   size?: "sm" | "md" | "lg";
 }
@@ -21,11 +22,22 @@ function getInitials(name?: string): string {
 }
 
 /**
- * The avatar background is one fixed color (a per-person/relationship
- * default, or a user's own pick from Settings > Avatar Color) that does
+ * The database's column default, so nearly every account has it without
+ * anyone having picked it (the picker is gone). Read as "no choice".
+ */
+const UNCHOSEN_COLOR = "#E5B41E";
+
+/** The colour someone actually picked, or undefined to use the accent. */
+export function chosenAvatarColor(saved?: string | null): string | undefined {
+  if (!saved || saved.toUpperCase() === UNCHOSEN_COLOR) return undefined;
+  return saved;
+}
+
+/**
+ * For a fixed `color` (a user's own earlier pick). It does
  * NOT change with light/dark mode. Following `--text-1` (which does
  * change with mode) for the initials text meant contrast depended on
- * mode, not on the actual background — e.g. the default `#E5B41E` gives
+ * mode, not on the actual background — e.g. `#E5B41E` gives
  * only 1.64:1 against dark-mode `--text-1`, far under the 4.5:1 AA
  * minimum.
  *
@@ -53,16 +65,7 @@ function getAccessibleTextColor(backgroundColor: string): string {
 
 export const Avatar = React.forwardRef<HTMLDivElement, AvatarProps>(
   (
-    {
-      className,
-      src,
-      name,
-      initials,
-      color = "#E5B41E",
-      size = "md",
-      style,
-      ...props
-    },
+    { className, src, name, initials, color, size = "md", style, ...props },
     ref,
   ) => {
     const [imgError, setImgError] = React.useState(false);
@@ -73,7 +76,13 @@ export const Avatar = React.forwardRef<HTMLDivElement, AvatarProps>(
     };
     const displayInitials = initials ?? getInitials(name);
     const label = name ? `${name}'s avatar` : "User avatar";
-    const textColor = getAccessibleTextColor(color);
+    // Both accent tokens change together with the mode, at AA contrast.
+    const colors = color
+      ? { backgroundColor: color, color: getAccessibleTextColor(color) }
+      : {
+          backgroundColor: "var(--accent)",
+          color: "var(--text-on-accent)",
+        };
 
     return (
       <div
@@ -85,7 +94,7 @@ export const Avatar = React.forwardRef<HTMLDivElement, AvatarProps>(
           sizeClasses[size],
           className,
         )}
-        style={{ backgroundColor: color, color: textColor, ...style }}
+        style={{ ...colors, ...style }}
         {...props}
       >
         {src && !imgError ? (

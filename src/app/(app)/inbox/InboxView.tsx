@@ -20,6 +20,7 @@ import {
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ContextualTip } from "@/components/ui/ContextualTip";
+import { swipeDirection } from "@/lib/swipe";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useRealtime } from "@/hooks/useRealtime";
@@ -55,7 +56,7 @@ const InboxItemCard = ({
   /* @todo: Untyped usage justified per TOOL-01 */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleDragEnd = async (_: any, info: any) => {
-    if (info.offset.x < -80) {
+    if (swipeDirection(info.offset.x, info.velocity.x) === "left") {
       animate(dragX, -300, { duration: 0.2 });
       dismissInboxItem(item.id);
     } else {

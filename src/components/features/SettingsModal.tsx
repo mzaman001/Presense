@@ -31,7 +31,6 @@ import {
   Sunrise,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 import { m, AnimatePresence, useIsPresent } from "framer-motion";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -801,7 +800,6 @@ function SettingsModalContent({
       })),
     );
   const supabase = useMemo(() => createClient(), []);
-  const router = useRouter();
   const queryClient = useQueryClient();
 
   // A remembered tab that no longer exists (e.g. the old "routing" tab)
@@ -1132,7 +1130,9 @@ function SettingsModalContent({
     await disablePush(supabase);
     await supabase.auth.signOut();
     onClose(false);
-    router.push("/login");
+    // A full page load, not a client navigation: it drops everything this
+    // account left in memory, including the router's cached pages.
+    window.location.replace("/login");
   };
 
   const handleExportData = async () => {
@@ -1221,9 +1221,9 @@ function SettingsModalContent({
       clearLocalAccountData(userId, { keepUnsyncedCaptures: false });
       await disablePush(supabase);
       await supabase.auth.signOut();
-      toast.success("Account deleted");
       onClose(false);
-      router.push("/login");
+      // The full load would wipe a toast, so the sign-in page says it.
+      window.location.replace("/login?deleted=1");
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Failed to delete account";

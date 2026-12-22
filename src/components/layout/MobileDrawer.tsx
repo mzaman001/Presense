@@ -10,10 +10,9 @@ import { useAppStore } from "@/store/useAppStore";
 import { preloadSettingsModal } from "@/components/layout/DynamicModals";
 import { cn } from "@/lib/utils";
 import { navItems, isNavActive } from "@/lib/nav-config";
-import { Avatar } from "@/components/ui/Avatar";
+import { Avatar, chosenAvatarColor } from "@/components/ui/Avatar";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Icon as UiIcon } from "@/components/ui/Icon";
-import { avatarAccentFallback } from "@/components/layout/Navigation";
 
 export function MobileDrawer() {
   const pathname = usePathname();
@@ -254,7 +253,7 @@ export function MobileDrawer() {
           >
             <Avatar
               name={displayName}
-              color={userSettings.avatar_color || avatarAccentFallback()}
+              color={chosenAvatarColor(userSettings.avatar_color)}
               size="sm"
             />
             <span className="min-w-0 flex-1">

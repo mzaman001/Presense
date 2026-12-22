@@ -20,22 +20,13 @@ import {
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import { navItems, isNavActive } from "@/lib/nav-config";
-import { Avatar } from "@/components/ui/Avatar";
+import { Avatar, chosenAvatarColor } from "@/components/ui/Avatar";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { useInboxCount } from "@/hooks/useInboxCount";
 import { useHaptics } from "@/hooks/useHaptics";
 import { getRitualDecision, toDateKey } from "@/lib/rituals";
 import { preloadRitualOverlay } from "@/components/layout/RitualOverlayDynamic";
 import { preloadSettingsModal } from "@/components/layout/DynamicModals";
-
-const AVATAR_ACCENT_BY_MODE: Record<string, string> = {
-  dark: "#e3875f",
-  light: "#9c4a2e",
-};
-
-export function avatarAccentFallback(mode = "dark"): string {
-  return AVATAR_ACCENT_BY_MODE[mode] ?? AVATAR_ACCENT_BY_MODE.dark;
-}
 
 function NavRow({
   label,
@@ -371,10 +362,7 @@ export function Sidebar() {
           <span className="sidebar-icon">
             <Avatar
               name={displayName}
-              color={
-                settings.avatar_color ||
-                avatarAccentFallback(settings.color_mode)
-              }
+              color={chosenAvatarColor(settings.avatar_color)}
               size="sm"
             />
           </span>
