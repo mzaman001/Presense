@@ -5,7 +5,7 @@ import { SessionProvider } from "@/components/providers/SessionProvider";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SearchModal } from "@/components/features/SearchModal";
 import { SettingsModal } from "@/components/features/SettingsModal";
-import ThreadDetailPage from "@/app/(app)/think/[id]/page";
+import { ThreadView } from "@/app/(app)/think/[id]/ThreadView";
 import { useAppStore } from "@/store/useAppStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -97,6 +97,8 @@ describe("Phase 3 - Integration Test Suite", () => {
     data: unknown = null,
     error: unknown = null,
   ): MockQuery {
+    // Like Supabase: a list, unless single() asked for the one row.
+    const rows = data === null || Array.isArray(data) ? data : [data];
     const query: MockQuery = {
       select: vi.fn().mockImplementation(() => query),
       eq: vi.fn().mockImplementation(() => query),
@@ -108,14 +110,17 @@ describe("Phase 3 - Integration Test Suite", () => {
       update: vi.fn().mockImplementation(() => query),
       insert: vi.fn().mockImplementation(() => query),
       delete: vi.fn().mockImplementation(() => query),
-      single: vi.fn().mockImplementation(() => query),
+      single: vi.fn().mockImplementation(() => ({
+        ...query,
+        then: (resolve: (r: unknown) => unknown) => resolve({ data, error }),
+      })),
       then: vi.fn().mockImplementation((onfulfilled) => {
-        return Promise.resolve(onfulfilled({ data, error }));
+        return Promise.resolve(onfulfilled({ data: rows, error }));
       }),
     };
     query.then = vi
       .fn()
-      .mockImplementation((resolve) => resolve({ data, error }));
+      .mockImplementation((resolve) => resolve({ data: rows, error }));
     return query;
   }
 
@@ -590,7 +595,11 @@ describe("Phase 3 - Integration Test Suite", () => {
 
       await act(async () => {
         render(
-          <ThreadDetailPage params={Promise.resolve({ id: "thread-123" })} />,
+          <ThreadView
+            id="thread-123"
+            threadPromise={Promise.resolve(undefined)}
+            clock={{ timeZone: "UTC", now: Date.now() }}
+          />,
           { wrapper },
         );
       });
@@ -625,7 +634,11 @@ describe("Phase 3 - Integration Test Suite", () => {
       let container: HTMLElement = document.body;
       await act(async () => {
         const result = render(
-          <ThreadDetailPage params={Promise.resolve({ id: "thread-123" })} />,
+          <ThreadView
+            id="thread-123"
+            threadPromise={Promise.resolve(undefined)}
+            clock={{ timeZone: "UTC", now: Date.now() }}
+          />,
           { wrapper },
         );
         container = result.container;
