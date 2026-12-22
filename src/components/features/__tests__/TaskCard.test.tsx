@@ -49,9 +49,7 @@ describe("TaskCard", () => {
       { wrapper },
     );
 
-    const dot = container.querySelector(
-      '[style*="background"][class*="rounded-full"]',
-    );
+    const dot = container.querySelector(".task-check");
     expect(dot).toBeTruthy();
     expect(dot?.getAttribute("style")).not.toMatch(/box-shadow/i);
   });

@@ -25,18 +25,23 @@ interface SheetProps {
   isOpen: boolean;
   onClose: () => void;
   title?: React.ReactNode;
+  /** One quiet line under the title. */
+  subtitle?: React.ReactNode;
+  /** On wider screens, a tall panel on the right instead of a centred card. */
+  side?: boolean;
   children: React.ReactNode;
   /** Pinned under the scrolling body (primary actions). */
   footer?: React.ReactNode;
   className?: string;
-  /** Replaces the body's default padding, e.g. "p-0" for edge-to-edge lists. */
-  bodyClassName?: string;
   /** Accessible name when there is no visible string title. */
   ariaLabel?: string;
 }
 
 /**
- * Bottom sheet on phones, centred card on wider screens.
+ * Bottom sheet on phones, centred card on wider screens (or a panel down the
+ * right with `side`). One layout for all of them: title and close button,
+ * a body of evenly spaced groups, actions pinned in the footer with the first
+ * one on the left. The spacing is .panel-* in globals.css.
  *
  * Rendered into document.body. It used to render in place, inside <main>,
  * whose `relative z-10` creates a stacking context — so the sheet's own
@@ -47,10 +52,11 @@ export function Sheet({
   isOpen,
   onClose,
   title,
+  subtitle,
+  side = false,
   children,
   footer,
   className,
-  bodyClassName,
   ariaLabel,
 }: SheetProps) {
   const dialogRef = useDialogFocus(isOpen);
@@ -113,7 +119,12 @@ export function Sheet({
           />
 
           <div
-            className="pointer-events-none fixed inset-0 z-[100] flex flex-col justify-end md:items-center md:justify-center md:p-6"
+            className={cn(
+              "pointer-events-none fixed inset-0 z-[100] flex flex-col justify-end",
+              side
+                ? "md:items-end md:p-3"
+                : "md:items-center md:justify-center md:p-6",
+            )}
             style={{ paddingBottom: `${keyboardOffset}px` }}
           >
             <m.div
@@ -133,9 +144,8 @@ export function Sheet({
               animate={motion.animate}
               exit={swiped ? swipedSheetExit : motion.exit}
               className={cn(
-                "modal pointer-events-auto flex max-h-[92dvh] w-full flex-col overflow-hidden",
-                "rounded-t-[var(--sheet-radius)] rounded-b-none md:rounded-[var(--radius-xl)]",
-                "md:max-h-[86vh] md:max-w-xl",
+                "panel pointer-events-auto",
+                side && "panel-side",
                 className,
               )}
               role="dialog"
@@ -144,43 +154,36 @@ export function Sheet({
             >
               {/* Drag handle: the only element that starts swipe-to-dismiss */}
               <div
-                className="flex w-full shrink-0 cursor-grab touch-none justify-center pt-2.5 pb-1 active:cursor-grabbing md:hidden"
+                className="flex h-6 w-full shrink-0 cursor-grab touch-none justify-center pt-2.5 active:cursor-grabbing md:hidden"
                 onPointerDown={(e) => dragControls.start(e)}
               >
                 <div className="h-1 w-9 rounded-full bg-[var(--border-strong)]" />
               </div>
 
               {title && (
-                <div className="flex shrink-0 items-center justify-between gap-4 px-5 pt-2 pb-3 md:px-6 md:pt-5">
-                  <h2 className="font-heading text-[length:var(--text-title-xl)] leading-tight font-medium text-[var(--text-1)]">
-                    {title}
-                  </h2>
+                <div className="panel-head">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-heading text-[var(--text-1)]">
+                      {title}
+                    </h2>
+                    {subtitle && <p>{subtitle}</p>}
+                  </div>
                   <button
                     type="button"
                     onClick={onClose}
                     aria-label="Close"
-                    className="-mr-2 flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+                    className="panel-close"
                   >
-                    <X aria-hidden="true" className="size-[18px]" />
+                    <X aria-hidden="true" className="size-[21px]" />
                   </button>
                 </div>
               )}
 
-              <div
-                className={cn(
-                  "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 md:px-6",
-                  !footer && "pb-[calc(env(safe-area-inset-bottom,0px)+20px)]",
-                  bodyClassName,
-                )}
-              >
+              <div className={cn("panel-body", !footer && "panel-body-last")}>
                 {children}
               </div>
 
-              {footer && (
-                <div className="shrink-0 border-t border-[var(--border-subtle)] px-5 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)] md:px-6 md:pb-4">
-                  {footer}
-                </div>
-              )}
+              {footer && <div className="panel-foot">{footer}</div>}
             </m.div>
           </div>
         </>

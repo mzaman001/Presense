@@ -10,7 +10,6 @@ import { useUserId } from "@/components/providers/SessionProvider";
 import { logger } from "@/lib/logger";
 import React, { useState, useEffect, useRef } from "react";
 import TextareaAutosize from "react-textarea-autosize";
-import { m } from "framer-motion";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { taskSchema } from "@/lib/schemas";
@@ -18,15 +17,14 @@ import { parseTaskText } from "@/lib/nlp/parse-task-text";
 import { z } from "zod";
 import {
   X,
-  Calendar,
+  ArrowRight,
+  CalendarDays,
+  Clock,
   Flag,
   Loader2,
-  RotateCw,
-  Tag,
+  Repeat,
   Timer,
-  Clock,
   Trash2,
-  Check,
   Plus,
 } from "lucide-react";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -71,7 +69,11 @@ function rruleToRepeatState(rrule: string | null) {
   }
   return state;
 }
-import { DEFAULT_DO_CATEGORIES, DEFAULT_DO_COLORS } from "@/lib/constants";
+import {
+  categoryInk,
+  DEFAULT_DO_CATEGORIES,
+  PRIORITIES,
+} from "@/lib/constants";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAppStore } from "@/store/useAppStore";
 import { cn, formatRRule } from "@/lib/utils";
@@ -81,7 +83,8 @@ import { Sheet } from "@/components/ui/Sheet";
 // INFRA-19: status writes on entity tables go through item-lifecycle.ts
 import { moveItemToTrashPatch, newTaskInsert } from "@/lib/item-lifecycle";
 import { Button } from "@/components/ui/button";
-import { RemindMeChip } from "@/components/features/RemindMeChip";
+import { Enso } from "@/components/ui/Enso";
+import { RemindMeRow } from "@/components/features/RemindMeRow";
 import { upcomingReminder } from "@/lib/reminder-times";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { enqueueRows, flushOutbox } from "@/lib/capture-outbox";
@@ -105,6 +108,46 @@ function withSubtaskIds(
     id: `${index}-${subtask.text}`,
     ...subtask,
   }));
+}
+
+const ESTIMATES = [
+  { minutes: 15, label: "15 min" },
+  { minutes: 30, label: "30 min" },
+  { minutes: 60, label: "1 h" },
+  { minutes: 120, label: "2 h" },
+];
+
+/** "No particular time" is kept as the end (or the very start) of the day. */
+const hasClockTime = (d: Date) => {
+  const minutes = d.getHours() * 60 + d.getMinutes();
+  return minutes !== 0 && minutes !== 23 * 60 + 59;
+};
+
+type QuickDay = "today" | "tomorrow" | "weekend" | "next_week";
+
+/** The day a quick choice means, at the end of it. */
+function quickDay(type: QuickDay) {
+  const d = new Date();
+  if (type === "tomorrow") d.setDate(d.getDate() + 1);
+  else if (type === "weekend")
+    d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+  else if (type === "next_week")
+    d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+  d.setHours(23, 59, 0, 0);
+  return d;
+}
+
+/** Today, tomorrow, and the next day worth offering: Saturday, or Monday
+    once Saturday is one of the first two. */
+function quickDays() {
+  const weekday = new Date().getDay();
+  return [
+    { id: "today" as const, label: "Today" },
+    { id: "tomorrow" as const, label: "Tomorrow" },
+    weekday >= 5
+      ? { id: "next_week" as const, label: "Monday" }
+      : { id: "weekend" as const, label: "Saturday" },
+  ];
 }
 
 type TaskFormValues = z.infer<typeof taskSchema>;
@@ -487,31 +530,31 @@ export function TaskAddPanel({
     }
   };
 
-  const setQuickDate = (type: string) => {
+  const setDeadline = (d: Date | null) => {
     setIsManualDate(true);
-    const d = new Date();
-    if (type === "today") {
-      d.setHours(23, 59, 0, 0);
-    } else if (type === "tomorrow") {
-      d.setDate(d.getDate() + 1);
-      d.setHours(23, 59, 0, 0);
-    } else if (type === "weekend") {
-      const daysUntilSaturday = 6 - d.getDay();
-      d.setDate(d.getDate() + (daysUntilSaturday >= 0 ? daysUntilSaturday : 6));
-      d.setHours(23, 59, 0, 0);
-    } else if (type === "next_week") {
-      const daysUntilMonday = (8 - d.getDay()) % 7 || 7;
-      d.setDate(d.getDate() + daysUntilMonday);
-      d.setHours(9, 0, 0, 0);
-    } else if (type === "none") {
-      setParsedDeadline(null);
-      setValue("deadline", "", { shouldValidate: true, shouldDirty: true });
-      return;
-    }
     setParsedDeadline(d);
-    setValue("deadline", format(d, "yyyy-MM-dd'T'HH:mm"), {
+    setValue("deadline", d ? format(d, "yyyy-MM-dd'T'HH:mm") : "", {
       shouldValidate: true,
+      shouldDirty: true,
     });
+  };
+
+  const due = deadlineValue ? new Date(deadlineValue) : null;
+  const isDueOn = (day: Date) => due?.toDateString() === day.toDateString();
+
+  /** Picks the day and keeps a time already chosen. */
+  const setQuickDate = (type: QuickDay) => {
+    const day = quickDay(type);
+    if (due && hasClockTime(due))
+      day.setHours(due.getHours(), due.getMinutes());
+    setDeadline(day);
+  };
+
+  const setDueTime = (time: string) => {
+    const day = due ? new Date(due) : quickDay("today");
+    const [hours, minutes] = time ? time.split(":").map(Number) : [23, 59];
+    day.setHours(hours, minutes, 0, 0);
+    setDeadline(day);
   };
 
   const onSubmit = async (data: TaskFormValues) => {
@@ -649,9 +692,10 @@ export function TaskAddPanel({
       <Sheet
         isOpen={isOpen}
         onClose={handleClose}
-        title={taskToEdit ? "Edit task" : "New task"}
+        side
+        title={taskToEdit ? "Task details" : "New task"}
         footer={
-          <div className="flex items-center gap-2">
+          <>
             {taskToEdit && (
               <Button
                 type="button"
@@ -659,16 +703,17 @@ export function TaskAddPanel({
                 size="icon"
                 aria-label="Move task to trash"
                 onClick={() => setDeleteTaskConfirm(true)}
-                className="text-[var(--text-3)] hover:bg-[var(--status-danger-dim)] hover:text-[var(--status-danger)]"
+                className="-ml-2.5 !size-11 !rounded-full text-[var(--text-2)] hover:bg-[var(--status-danger-dim)] hover:text-[var(--status-danger)] md:-ml-4"
               >
-                <Trash2 aria-hidden="true" className="size-[18px]" />
+                <Trash2 aria-hidden="true" className="size-5" />
               </Button>
             )}
             <Button
               type="button"
               variant="ghost"
+              size="panel"
               onClick={handleClose}
-              className="ml-auto"
+              className={taskToEdit ? undefined : "-ml-2.5 md:-ml-4"}
             >
               Cancel
             </Button>
@@ -676,26 +721,27 @@ export function TaskAddPanel({
               type="submit"
               form="task-form"
               variant="primary"
+              size="panel"
               disabled={isSubmitting || !isValid}
-              className="min-w-28"
+              className="min-w-24 !px-6"
             >
               {isSubmitting ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               ) : taskToEdit ? (
-                "Save changes"
+                "Save"
               ) : (
                 "Add task"
               )}
             </Button>
-          </div>
+          </>
         }
       >
         <form
           id="task-form"
           onSubmit={handleSubmit(onSubmit)}
-          className="flex flex-col"
+          className="panel-groups"
         >
-          <div className="space-y-6 pt-1">
+          <>
             {/* Compose: title and notes share one surface, the way
                 Things and Todoist open a task — what it is, then context. */}
             <div className="task-compose">
@@ -746,410 +792,158 @@ export function TaskAddPanel({
               )}
             </div>
 
-            {/* Properties: one labelled row each, Linear-style, so the
-                panel reads top to bottom instead of as a wall of chips. */}
-            <div className="task-props" role="group" aria-label="Details">
-              <div className="task-prop">
-                <span className="task-prop-label">
-                  <Calendar aria-hidden="true" className="size-4" />
-                  When
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <Popover
-                    trigger={
-                      <button
-                        type="button"
-                        aria-pressed={Boolean(deadlineValue)}
-                        className="chip"
-                      >
-                        <Calendar aria-hidden="true" className="size-4" />
-                        {deadlineValue
-                          ? (() => {
-                              const d = new Date(deadlineValue);
-                              const hasTime =
-                                d.getHours() !== 0 || d.getMinutes() !== 0;
-                              const dateStr = d.toLocaleDateString(undefined, {
-                                month: "short",
-                                day: "numeric",
-                              });
-                              const timeStr = hasTime
-                                ? ` ${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
-                                : "";
-                              return `${dateStr}${timeStr}`;
-                            })()
-                          : "Due date"}
-                      </button>
-                    }
-                    content={
-                      <div className="w-[min(340px,calc(100vw-32px))] space-y-4 p-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            { id: "today", label: "Today" },
-                            { id: "tomorrow", label: "Tomorrow" },
-                            { id: "weekend", label: "This weekend" },
-                            { id: "next_week", label: "Next week" },
-                            { id: "none", label: "No date" },
-                          ].map((btn) => (
-                            <button
-                              key={btn.id}
-                              type="button"
-                              onClick={() => setQuickDate(btn.id)}
-                              className="chip chip-sm"
-                            >
-                              {btn.label}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className="field-label">Due</label>
-                            <input
-                              type="datetime-local"
-                              className={cn(
-                                "input !px-2.5 !py-2 !text-[length:var(--text-ui)]",
-                                errors.deadline &&
-                                  "!border-[var(--status-danger)]",
-                              )}
-                              {...register("deadline", {
-                                onChange: handleManualDateChange,
-                              })}
-                              aria-invalid={!!errors.deadline}
-                              aria-describedby={
-                                errors.deadline ? `deadline-error` : undefined
-                              }
-                            />
-                            {errors.deadline && (
-                              <p
-                                id="deadline-error"
-                                className="text-caption mt-1 text-[var(--status-danger)]"
-                              >
-                                {errors.deadline.message}
-                              </p>
-                            )}
-                          </div>
-                          <div>
-                            <label className="field-label">Start</label>
-                            <input
-                              type="datetime-local"
-                              value={startDate || ""}
-                              onChange={(e) => {
-                                setStartDate(e.target.value);
-                                setParsedStartDate(
-                                  e.target.value
-                                    ? new Date(e.target.value)
-                                    : null,
-                                );
-                              }}
-                              className="input !px-2.5 !py-2 !text-[length:var(--text-ui)]"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    }
-                  />
-                  <Popover
-                    trigger={
-                      <button
-                        type="button"
-                        aria-pressed={freq !== "Does not repeat"}
-                        className="chip"
-                      >
-                        <RotateCw aria-hidden="true" className="size-4" />
-                        {freq !== "Does not repeat" ? freq : "Repeat"}
-                      </button>
-                    }
-                    content={
-                      <div className="w-[min(320px,calc(100vw-32px))] p-3">
-                        <div className="mb-3 flex flex-wrap gap-1.5">
-                          {[
-                            "Does not repeat",
-                            "Daily",
-                            "Weekly",
-                            "Monthly",
-                            "Custom",
-                          ].map((f) => (
-                            <button
-                              key={f}
-                              type="button"
-                              onClick={() => {
-                                setIsManualRepeat(true);
-                                setFreq(f);
-                              }}
-                              aria-pressed={freq === f}
-                              className="chip chip-sm"
-                            >
-                              {f}
-                            </button>
-                          ))}
-                        </div>
-                        {freq === "Weekly" && (
-                          <div className="flex flex-wrap gap-1">
-                            {[
-                              { l: "Mo", v: "MO" },
-                              { l: "Tu", v: "TU" },
-                              { l: "We", v: "WE" },
-                              { l: "Th", v: "TH" },
-                              { l: "Fr", v: "FR" },
-                              { l: "Sa", v: "SA" },
-                              { l: "Su", v: "SU" },
-                            ].map((d) => (
-                              <button
-                                key={d.v}
-                                type="button"
-                                onClick={() => {
-                                  setIsManualRepeat(true);
-                                  setDays((prev) =>
-                                    prev.includes(d.v)
-                                      ? prev.filter((x) => x !== d.v)
-                                      : [...prev, d.v],
-                                  );
-                                }}
-                                aria-pressed={days.includes(d.v)}
-                                className="chip chip-sm !min-w-10 justify-center !px-0"
-                              >
-                                {d.l}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {freq === "Custom" && (
-                          <div className="mt-2 flex items-center gap-2">
-                            <span className="text-[length:var(--text-ui)] text-[var(--text-3)]">
-                              Every
-                            </span>
-                            <input
-                              type="number"
-                              min="1"
-                              value={customInterval}
-                              onChange={(e) => {
-                                setIsManualRepeat(true);
-                                setCustomInterval(
-                                  Math.max(1, parseInt(e.target.value) || 1),
-                                );
-                              }}
-                              aria-label="Repeat interval"
-                              className="input !w-16 !px-2 !py-2 !text-center !text-[length:var(--text-ui)]"
-                            />
-                            <Dropdown
-                              variant="select"
-                              value={customFreq}
-                              onChange={(value) => {
-                                setIsManualRepeat(true);
-                                setCustomFreq(value);
-                              }}
-                              options={[
-                                { value: "DAILY", label: "Days" },
-                                { value: "WEEKLY", label: "Weeks" },
-                                { value: "MONTHLY", label: "Months" },
-                                { value: "YEARLY", label: "Years" },
-                              ]}
-                              aria-label="Repeat unit"
-                              className="!w-32"
-                            />
-                          </div>
-                        )}
-                        {freq === "Custom" &&
-                          customRRule &&
-                          customInterval === 1 && (
-                            // A parsed rule like "on the 1st" has no control
-                            // of its own; say what will repeat.
-                            <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-3)]">
-                              {formatRRule(customRRule)}
-                            </p>
-                          )}
-                      </div>
-                    }
-                  />
-                  <RemindMeChip
-                    value={remindAt}
-                    onChange={setRemindAt}
-                    settings={userSettings}
-                  />
-                </div>
-              </div>
-              <div className="task-prop">
-                <span className="task-prop-label">
-                  <Flag aria-hidden="true" className="size-4" />
-                  Priority
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    {
-                      val: 1,
-                      label: "Urgent",
-                      colorClass:
-                        "bg-transparent text-[var(--status-danger)] border-[var(--status-danger-border)] hover:bg-[var(--status-danger-dim)]",
-                      activeClass:
-                        "bg-[var(--status-danger-dim)] text-[var(--status-danger)] border-[var(--status-danger)]",
-                    },
-                    {
-                      val: 2,
-                      label: "High",
-                      colorClass:
-                        "bg-transparent text-[var(--status-today)] border-[var(--status-today-border)] hover:bg-[var(--status-today-dim)]",
-                      activeClass:
-                        "bg-[var(--status-today-dim)] text-[var(--status-today)] border-[var(--status-today)]",
-                    },
-                    {
-                      val: 3,
-                      label: "Medium",
-                      colorClass:
-                        "bg-transparent text-[var(--status-upcoming)] border-[var(--status-upcoming-border)] hover:bg-[var(--status-upcoming-dim)]",
-                      activeClass:
-                        "bg-[var(--status-upcoming-dim)] text-[var(--status-upcoming)] border-[var(--status-upcoming)]",
-                    },
-                    {
-                      val: 4,
-                      label: "Low",
-                      colorClass:
-                        "bg-transparent text-[var(--text-3)] border-[var(--border-default)] hover:bg-[var(--surface-hover)]",
-                      activeClass:
-                        "bg-[var(--surface-active)] text-[var(--text-1)] border-[var(--border-strong)]",
-                    },
-                  ].map((p) => (
-                    <m.button
-                      key={p.val}
+            <div role="group" aria-labelledby="task-when">
+              <span id="task-when" className="panel-label">
+                When
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {quickDays().map(({ id, label }) => {
+                  const chosen = isDueOn(quickDay(id));
+                  return (
+                    <button
+                      key={id}
                       type="button"
-                      whileTap={{ scale: 0.92 }}
+                      className="chip"
+                      aria-pressed={chosen}
                       onClick={() =>
-                        setValue(
-                          "priority",
-                          priorityValue === p.val ? null : p.val,
-                          { shouldValidate: true, shouldDirty: true },
-                        )
+                        chosen ? setDeadline(null) : setQuickDate(id)
                       }
-                      aria-pressed={priorityValue === p.val}
-                      className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-[length:var(--text-ui)] font-medium transition-colors ${priorityValue === p.val ? p.activeClass : p.colorClass}`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="size-2 rounded-full bg-current"
-                      />
-                      {p.label}
-                    </m.button>
-                  ))}
-                </div>
-              </div>
-              <div className="task-prop">
-                <span className="task-prop-label">
-                  <Tag aria-hidden="true" className="size-4" />
-                  Category
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {categoriesList.map((cat: string) => {
-                    const cColor =
-                      DEFAULT_DO_COLORS[cat] || "var(--color-text-3)";
-                    const isActive = categoryValue === cat;
-                    return (
-                      <m.button
-                        key={cat}
-                        whileTap={{ scale: 0.92 }}
-                        type="button"
-                        onClick={() =>
-                          setValue("category", isActive ? "" : cat, {
-                            shouldValidate: true,
-                            shouldDirty: true,
-                          })
-                        }
-                        style={{
-                          borderColor: isActive ? cColor : `${cColor}40`,
-                          backgroundColor: isActive
-                            ? `${cColor}20`
-                            : "transparent",
-                          color: isActive ? cColor : "var(--color-text-3)",
-                        }}
-                        aria-pressed={isActive}
-                        className={`inline-flex min-h-8 items-center rounded-full border px-3 text-[length:var(--text-ui)] capitalize transition-colors ${
-                          isActive
-                            ? "font-medium"
-                            : "hover:bg-[var(--surface-hover)]"
-                        }`}
-                      >
-                        {cat}
-                      </m.button>
-                    );
-                  })}
-                  {isAddingCategory ? (
-                    <input
-                      autoFocus
-                      value={newCategoryName}
-                      onChange={(e) => setNewCategoryName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleAddCategory();
-                        if (e.key === "Escape") setIsAddingCategory(false);
-                      }}
-                      onBlur={handleAddCategory}
-                      placeholder="Type & enter..."
-                      aria-label="New category name"
-                      className="input !h-8 !w-36 !rounded-full !px-3 !py-0 !text-[length:var(--text-ui)]"
-                    />
-                  ) : (
+                      {label}
+                    </button>
+                  );
+                })}
+                <Popover
+                  trigger={
                     <button
                       type="button"
-                      onClick={() => setIsAddingCategory(true)}
-                      className="chip chip-sm border-dashed"
+                      aria-pressed={
+                        due !== null &&
+                        !quickDays().some(({ id }) => isDueOn(quickDay(id)))
+                      }
+                      aria-label={
+                        due
+                          ? `Pick a day, now ${format(due, "MMM d")}`
+                          : "Pick a day"
+                      }
+                      className="chip"
                     >
-                      <Plus aria-hidden="true" className="size-3.5" /> New
+                      <CalendarDays
+                        aria-hidden="true"
+                        className="size-[18px]"
+                      />
+                      {due &&
+                      !quickDays().some(({ id }) => isDueOn(quickDay(id))) ? (
+                        format(due, "MMM d")
+                      ) : (
+                        <span className="hidden md:inline">Pick a day</span>
+                      )}
                     </button>
-                  )}
-                </div>
+                  }
+                  content={
+                    <div className="w-[min(340px,calc(100vw-32px))] space-y-4 p-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setQuickDate("next_week")}
+                          className="chip chip-sm"
+                        >
+                          Next week
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeadline(null)}
+                          className="chip chip-sm"
+                        >
+                          No date
+                        </button>
+                      </div>
+                      <div className="grid gap-3">
+                        <div>
+                          <label className="field-label" htmlFor="task-due">
+                            Due
+                          </label>
+                          <input
+                            id="task-due"
+                            type="datetime-local"
+                            className={cn(
+                              "input",
+                              errors.deadline &&
+                                "!border-[var(--status-danger)]",
+                            )}
+                            {...register("deadline", {
+                              onChange: handleManualDateChange,
+                            })}
+                            aria-invalid={!!errors.deadline}
+                            aria-describedby={
+                              errors.deadline ? `deadline-error` : undefined
+                            }
+                          />
+                          {errors.deadline && (
+                            <p
+                              id="deadline-error"
+                              className="text-caption mt-1 text-[var(--status-danger)]"
+                            >
+                              {errors.deadline.message}
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <label className="field-label" htmlFor="task-start">
+                            Hide until
+                          </label>
+                          <input
+                            id="task-start"
+                            type="datetime-local"
+                            value={startDate || ""}
+                            onChange={(e) => {
+                              setStartDate(e.target.value);
+                              setParsedStartDate(
+                                e.target.value
+                                  ? new Date(e.target.value)
+                                  : null,
+                              );
+                            }}
+                            className="input"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  }
+                />
               </div>
-              <div className="task-prop">
-                <span className="task-prop-label">
-                  <Timer aria-hidden="true" className="size-4" />
-                  Estimate
-                </span>
-                <div className="relative w-32">
-                  <input
-                    type="number"
-                    placeholder="30"
-                    aria-label="Estimate in minutes"
-                    value={timeEstimate === null ? "" : timeEstimate}
-                    onChange={(e) =>
-                      setTimeEstimate(
-                        e.target.value ? parseInt(e.target.value) : null,
-                      )
-                    }
-                    className="input !h-8 !py-0 !pr-12 !text-[length:var(--text-ui)]"
-                    min={1}
-                  />
-                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[length:var(--text-ui)] text-[var(--text-3)]">
-                    min
-                  </span>
-                </div>
-              </div>
-              {/* Focus-timer minutes add up here (session_logs trigger). */}
-              {taskToEdit?.time_spent_minutes ? (
-                <div className="task-prop">
-                  <span className="task-prop-label">
-                    <Clock aria-hidden="true" className="size-4" />
-                    Time spent
-                  </span>
-                  <span className="text-[length:var(--text-ui)] text-[var(--text-2)] tabular-nums">
-                    {formatMinutes(taskToEdit.time_spent_minutes)} focused
-                  </span>
-                </div>
-              ) : null}
+              <label className="panel-field panel-time mt-2.5">
+                <Clock aria-hidden="true" />
+                <input
+                  type="time"
+                  aria-label="Time"
+                  value={due && hasClockTime(due) ? format(due, "HH:mm") : ""}
+                  onChange={(e) => setDueTime(e.target.value)}
+                />
+              </label>
             </div>
 
-            {/* Getting it done: the first move, then the checklist. */}
             <div>
-              <label className="field-label" htmlFor="task-first-step">
+              <label className="panel-label" htmlFor="task-first-step">
                 First step
               </label>
-              <input
-                id="task-first-step"
-                placeholder="What's the smallest action to start this?"
+              <div
                 className={cn(
-                  "input",
+                  "panel-field",
                   errors.first_step && "!border-[var(--status-danger)]",
                 )}
-                {...register("first_step")}
-                aria-invalid={!!errors.first_step}
-                aria-describedby={
-                  errors.first_step ? `first_step-error` : undefined
-                }
-              />
+              >
+                <ArrowRight aria-hidden="true" />
+                <input
+                  id="task-first-step"
+                  placeholder="The smallest way to start"
+                  {...register("first_step")}
+                  aria-invalid={!!errors.first_step}
+                  aria-describedby={
+                    errors.first_step ? `first_step-error` : undefined
+                  }
+                />
+              </div>
               {errors.first_step && (
                 <p
                   id="first_step-error"
@@ -1160,14 +954,150 @@ export function TaskAddPanel({
               )}
             </div>
 
-            <div>
-              <p className="field-label">Subtasks</p>
-              <div className="space-y-0.5">
-                {subtasks.map((st, i) => (
-                  <div
-                    key={st.id || i}
-                    className="group flex items-center gap-1"
+            <div role="group" aria-labelledby="task-priority">
+              <span id="task-priority" className="panel-label">
+                Priority
+              </span>
+              <div className="panel-chips panel-chips-tight">
+                {PRIORITIES.map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() =>
+                      setValue(
+                        "priority",
+                        priorityValue === p.value ? null : p.value,
+                        { shouldValidate: true, shouldDirty: true },
+                      )
+                    }
+                    aria-pressed={priorityValue === p.value}
+                    className="chip chip-k"
+                    style={{ "--k": p.color } as React.CSSProperties}
                   >
+                    <Flag aria-hidden="true" className="size-[17px]" />
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div role="group" aria-labelledby="task-category">
+              <div className="flex items-start justify-between">
+                <span id="task-category" className="panel-label">
+                  Category
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsAddingCategory(true)}
+                  aria-label="New category"
+                  className="-my-3 -mr-2 flex min-h-11 items-center gap-1 px-2 text-[length:var(--text-body)] text-[var(--text-2)] hover:text-[var(--text-1)]"
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                  New
+                </button>
+              </div>
+              <div className="panel-chips panel-chips-tight">
+                {categoriesList.map((cat: string) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() =>
+                      setValue("category", categoryValue === cat ? "" : cat, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    }
+                    aria-pressed={categoryValue === cat}
+                    className="chip chip-k capitalize"
+                    style={
+                      {
+                        "--k": categoryInk(
+                          cat,
+                          userSettings?.do_category_colors,
+                        ),
+                      } as React.CSSProperties
+                    }
+                  >
+                    {cat}
+                  </button>
+                ))}
+                {isAddingCategory ? (
+                  <input
+                    autoFocus
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        // Adds the category, not the task.
+                        e.preventDefault();
+                        handleAddCategory();
+                      }
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        setIsAddingCategory(false);
+                      }
+                    }}
+                    onBlur={handleAddCategory}
+                    placeholder="Name it"
+                    aria-label="New category name"
+                    className="input !min-h-11 !w-36 !rounded-full !text-[length:var(--text-body)]"
+                  />
+                ) : null}
+              </div>
+            </div>
+
+            <div role="group" aria-labelledby="task-estimate">
+              <span id="task-estimate" className="panel-label">
+                How long
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {ESTIMATES.map(({ minutes, label }) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    className="chip"
+                    aria-pressed={timeEstimate === minutes}
+                    onClick={() =>
+                      setTimeEstimate(timeEstimate === minutes ? null : minutes)
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+                <label className="panel-field panel-field-sm">
+                  <Timer aria-hidden="true" />
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    placeholder="Other"
+                    aria-label="Estimate in minutes"
+                    className="!w-12"
+                    value={
+                      timeEstimate === null ||
+                      ESTIMATES.some((e) => e.minutes === timeEstimate)
+                        ? ""
+                        : timeEstimate
+                    }
+                    onChange={(e) =>
+                      setTimeEstimate(
+                        e.target.value ? parseInt(e.target.value) : null,
+                      )
+                    }
+                  />
+                  min
+                </label>
+              </div>
+            </div>
+            <div role="group" aria-labelledby="task-steps">
+              <span id="task-steps" className="panel-label">
+                Steps
+                {subtasks.length > 0 &&
+                  `, ${subtasks.filter((st) => st.completed).length} of ${subtasks.length}`}
+              </span>
+              <div className="panel-box">
+                {subtasks.map((st, i) => (
+                  <div key={st.id || i} className="panel-row group">
                     <button
                       type="button"
                       onClick={() => {
@@ -1181,25 +1111,13 @@ export function TaskAddPanel({
                       }}
                       role="checkbox"
                       aria-checked={st.completed}
-                      aria-label={st.text ? `Done: ${st.text}` : "Subtask done"}
-                      className="-ml-2 flex size-9 shrink-0 items-center justify-center"
+                      aria-label={st.text ? `Done: ${st.text}` : "Step done"}
+                      className={cn(
+                        "task-check !mt-0",
+                        st.completed && "checked",
+                      )}
                     >
-                      <span
-                        className={cn(
-                          "flex size-[18px] items-center justify-center rounded-full border-[1.5px] transition-colors",
-                          st.completed
-                            ? "border-[var(--accent)] bg-[var(--accent)]"
-                            : "border-[var(--border-strong)] hover:border-[var(--accent)]",
-                        )}
-                      >
-                        {st.completed && (
-                          <Check
-                            aria-hidden="true"
-                            strokeWidth={3}
-                            className="size-3 text-[var(--text-on-accent)]"
-                          />
-                        )}
-                      </span>
+                      {st.completed && <Enso size={33} draw />}
                     </button>
                     <input
                       value={st.text}
@@ -1210,11 +1128,13 @@ export function TaskAddPanel({
                           ),
                         );
                       }}
-                      placeholder="Subtask"
-                      aria-label="Subtask"
+                      // A step just added is ready to be written.
+                      autoFocus={!st.text}
+                      placeholder="What's the step?"
+                      aria-label="Step"
                       className={cn(
-                        "min-h-9 flex-1 border-none bg-transparent text-[length:var(--text-body-lg)] text-[var(--text-1)] placeholder:text-[var(--text-muted)] focus:outline-none",
-                        st.completed && "text-[var(--text-muted)] line-through",
+                        "min-h-11 min-w-0 flex-1 bg-transparent text-[var(--text-1)] outline-none placeholder:text-[var(--text-3)]",
+                        st.completed && "text-[var(--text-2)] line-through",
                       )}
                     />
                     <button
@@ -1222,8 +1142,8 @@ export function TaskAddPanel({
                       onClick={() =>
                         setSubtasks(subtasks.filter((_, idx) => idx !== i))
                       }
-                      aria-label="Remove subtask"
-                      className="row-actions flex size-9 items-center justify-center rounded-lg text-[var(--text-3)] transition-colors hover:bg-[var(--status-danger-dim)] hover:text-[var(--status-danger)]"
+                      aria-label="Remove step"
+                      className="row-actions -mr-3 flex size-11 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:text-[var(--status-danger)]"
                     >
                       <X aria-hidden="true" className="size-4" />
                     </button>
@@ -1237,13 +1157,151 @@ export function TaskAddPanel({
                       { id: Date.now().toString(), text: "", completed: false },
                     ])
                   }
-                  className="-ml-2 flex min-h-9 items-center gap-2 rounded-lg pr-3 pl-2 text-[length:var(--text-body)] text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+                  className="panel-row !text-[var(--text-2)]"
                 >
-                  <Plus aria-hidden="true" className="size-4" /> Add subtask
+                  <Plus aria-hidden="true" />
+                  Add a step
                 </button>
               </div>
             </div>
-          </div>
+
+            <div className="panel-box">
+              <RemindMeRow
+                value={remindAt}
+                onChange={setRemindAt}
+                settings={userSettings}
+              />
+              <Popover
+                block
+                trigger={
+                  <button type="button" className="panel-row">
+                    <Repeat aria-hidden="true" />
+                    <span className="flex-1">Repeat</span>
+                    <span
+                      className={
+                        freq === "Does not repeat"
+                          ? "text-[var(--text-2)]"
+                          : "font-medium"
+                      }
+                    >
+                      {freq === "Does not repeat" ? "Never" : freq}
+                    </span>
+                  </button>
+                }
+                content={
+                  <div className="w-[min(320px,calc(100vw-32px))] p-3">
+                    <div className="mb-3 flex flex-wrap gap-1.5">
+                      {[
+                        "Does not repeat",
+                        "Daily",
+                        "Weekly",
+                        "Monthly",
+                        "Custom",
+                      ].map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => {
+                            setIsManualRepeat(true);
+                            setFreq(f);
+                          }}
+                          aria-pressed={freq === f}
+                          className="chip chip-sm"
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                    {freq === "Weekly" && (
+                      <div className="flex flex-wrap gap-1">
+                        {[
+                          { l: "Mo", v: "MO" },
+                          { l: "Tu", v: "TU" },
+                          { l: "We", v: "WE" },
+                          { l: "Th", v: "TH" },
+                          { l: "Fr", v: "FR" },
+                          { l: "Sa", v: "SA" },
+                          { l: "Su", v: "SU" },
+                        ].map((d) => (
+                          <button
+                            key={d.v}
+                            type="button"
+                            onClick={() => {
+                              setIsManualRepeat(true);
+                              setDays((prev) =>
+                                prev.includes(d.v)
+                                  ? prev.filter((x) => x !== d.v)
+                                  : [...prev, d.v],
+                              );
+                            }}
+                            aria-pressed={days.includes(d.v)}
+                            className="chip chip-sm !min-w-10 justify-center !px-0"
+                          >
+                            {d.l}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {freq === "Custom" && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="text-[length:var(--text-ui)] text-[var(--text-3)]">
+                          Every
+                        </span>
+                        <input
+                          type="number"
+                          min="1"
+                          value={customInterval}
+                          onChange={(e) => {
+                            setIsManualRepeat(true);
+                            setCustomInterval(
+                              Math.max(1, parseInt(e.target.value) || 1),
+                            );
+                          }}
+                          aria-label="Repeat interval"
+                          className="input !w-16 !px-2 !py-2 !text-center !text-[length:var(--text-ui)]"
+                        />
+                        <Dropdown
+                          variant="select"
+                          value={customFreq}
+                          onChange={(value) => {
+                            setIsManualRepeat(true);
+                            setCustomFreq(value);
+                          }}
+                          options={[
+                            { value: "DAILY", label: "Days" },
+                            { value: "WEEKLY", label: "Weeks" },
+                            { value: "MONTHLY", label: "Months" },
+                            { value: "YEARLY", label: "Years" },
+                          ]}
+                          aria-label="Repeat unit"
+                          className="!w-32"
+                        />
+                      </div>
+                    )}
+                    {freq === "Custom" &&
+                      customRRule &&
+                      customInterval === 1 && (
+                        // A parsed rule like "on the 1st" has no control
+                        // of its own; say what will repeat.
+                        <p className="mt-2 text-[length:var(--text-meta)] text-[var(--text-3)]">
+                          {formatRRule(customRRule)}
+                        </p>
+                      )}
+                  </div>
+                }
+              />
+              {/* Focus-timer minutes add up here (session_logs trigger). */}
+              {taskToEdit?.time_spent_minutes ? (
+                <div className="panel-row">
+                  <Timer aria-hidden="true" />
+                  <span className="flex-1">Time spent</span>
+                  <span className="text-[var(--text-2)] tabular-nums">
+                    {formatMinutes(taskToEdit.time_spent_minutes)}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          </>
         </form>
       </Sheet>
       <ConfirmModal

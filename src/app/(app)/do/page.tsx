@@ -1,18 +1,23 @@
 import { Suspense } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase-server";
-import { fetchActiveTasks } from "@/lib/do-tasks";
-import { PageSkeleton } from "@/components/ui/Skeleton";
+import { fetchActiveTasks, fetchDoneTimes } from "@/lib/do-tasks";
 import { getUserSettings } from "@/lib/user-settings-server";
 import { isValidTimeZone } from "@/lib/zoned-date";
+import { DoSkeleton } from "./DoSkeleton";
 import { DoView } from "./DoView";
 
 /**
- * Not awaited: the page returns at once and the tasks stream in, so a
+ * Not awaited: the page returns at once and the rows stream in, so a
  * navigation back to Do can render from the client cache without waiting on
- * this query. A failure resolves to null and the client fetches instead.
+ * these queries. A failure resolves to null and the client fetches instead.
  */
-async function loadTasks() {
+async function load<T>(
+  fetcher: (
+    supabase: Awaited<ReturnType<typeof createClient>>,
+    userId: string,
+  ) => Promise<T>,
+): Promise<T | null> {
   try {
     const supabase = await createClient();
     const {
@@ -20,7 +25,7 @@ async function loadTasks() {
     } = await supabase.auth.getSession();
     // The (app) layout has already redirected a request without a session.
     if (!session) return null;
-    return await fetchActiveTasks(supabase, session.user.id);
+    return await fetcher(supabase, session.user.id);
   } catch (err) {
     Sentry.captureException(err);
     return null;
@@ -48,8 +53,12 @@ async function loadClock() {
 export default async function DoPage() {
   const clock = await loadClock();
   return (
-    <Suspense fallback={<PageSkeleton count={5} type="task" />}>
-      <DoView tasksPromise={loadTasks()} clock={clock} />
+    <Suspense fallback={<DoSkeleton />}>
+      <DoView
+        tasksPromise={load(fetchActiveTasks)}
+        donePromise={load(fetchDoneTimes)}
+        clock={clock}
+      />
     </Suspense>
   );
 }

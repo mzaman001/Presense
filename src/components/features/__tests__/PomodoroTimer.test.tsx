@@ -142,6 +142,67 @@ describe("PomodoroTimer", () => {
     });
   });
 
+  describe("started from Home", () => {
+    const fromHome = (minutes?: number) =>
+      useAppStore.setState({
+        activeTimer: {
+          taskId: "task-1",
+          taskTitle: "Write report",
+          autoStart: true,
+          minutes,
+        },
+      });
+
+    it("counts at once, without the ready step", () => {
+      fromHome();
+      renderTimer();
+      expect(screen.queryByText("Ready when you are")).not.toBeInTheDocument();
+      expect(screen.getByText("25:00")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+      expect(loadFocusTimer()).toMatchObject({ taskId: "task-1" });
+    });
+
+    it("asks first when another task's session is still saved", () => {
+      startSession(25).unmount();
+      useAppStore.setState({
+        activeTimer: { taskId: "task-2", taskTitle: "Other", autoStart: true },
+      });
+      renderTimer();
+      expect(screen.getByText("Ready when you are")).toBeInTheDocument();
+      expect(loadFocusTimer()?.taskId).toBe("task-1");
+    });
+  });
+
+  describe("a full session", () => {
+    it("lands, then waits for the break to be started", () => {
+      vi.useFakeTimers();
+      startSession(25);
+      act(() => vi.advanceTimersByTime(25 * 60 * 1000 + 500));
+
+      expect(screen.getByText("25 minutes, done.")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Mark task done" }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Start break · 5 min" }),
+      );
+      expect(screen.getByText("Short Break")).toBeInTheDocument();
+      expect(screen.queryByText("25 minutes, done.")).not.toBeInTheDocument();
+      expect(screen.getByText("05:00")).toBeInTheDocument();
+    });
+
+    it("goes straight into a break that starts by itself", () => {
+      useAppStore.setState({
+        userSettings: { pomodoro_duration: 25, auto_start_breaks: true },
+      });
+      vi.useFakeTimers();
+      startSession(25);
+      act(() => vi.advanceTimersByTime(25 * 60 * 1000 + 500));
+      expect(screen.queryByText("25 minutes, done.")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    });
+  });
+
   describe("a short start", () => {
     it("ends on a choice to keep going or stop, not a break", () => {
       vi.useFakeTimers();
@@ -212,7 +273,7 @@ describe("PomodoroTimer", () => {
 
       fireEvent.click(
         within(pill).getByRole("button", {
-          name: "Open focus timer: Write report",
+          name: /^Open focus timer: Write report/,
         }),
       );
       expect(

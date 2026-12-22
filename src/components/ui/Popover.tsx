@@ -18,6 +18,8 @@ interface PopoverProps {
   placement?:
     "bottom-start" | "bottom-end" | "top-start" | "top-end" | "bottom-center";
   className?: string;
+  /** The trigger fills the row it is in. */
+  block?: boolean;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
@@ -27,6 +29,7 @@ export function Popover({
   content,
   placement = "bottom-start",
   className,
+  block = false,
   isOpen: controlledIsOpen,
   onOpenChange,
 }: PopoverProps) {
@@ -93,7 +96,10 @@ export function Popover({
   }, [isOpen, reference, floating, handleOpenChange]);
 
   return (
-    <div className="relative inline-block" ref={setReference}>
+    <div
+      className={cn("relative", block ? "block" : "inline-block")}
+      ref={setReference}
+    >
       <div onClick={() => handleOpenChange(!isOpen)} className="cursor-pointer">
         {trigger}
       </div>

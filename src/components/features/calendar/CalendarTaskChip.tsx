@@ -5,7 +5,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
-import { resolveCategoryColor } from "@/lib/constants";
+import { categoryInk } from "@/lib/constants";
 import { format } from "date-fns";
 
 import { Task } from "@/types/calendar";
@@ -20,9 +20,9 @@ interface CalendarTaskChipProps {
 }
 
 function getPriorityColor(priority: number | null | undefined): string {
-  if (priority === 1) return "#ef4444";
-  if (priority === 2) return "#eab308";
-  if (priority === 3) return "#22c55e";
+  if (priority === 1) return "var(--priority-urgent)";
+  if (priority === 2) return "var(--priority-high)";
+  if (priority === 3) return "var(--priority-medium)";
   return "";
 }
 
@@ -45,10 +45,9 @@ export function CalendarTaskChip({
     data: { task },
   });
 
-  const categoryColor = resolveCategoryColor(
+  const categoryColor = categoryInk(
     task.category,
     userSettings?.do_category_colors,
-    "var(--color-text-3)",
   );
 
   const priorityColor = getPriorityColor(task.priority);
@@ -97,7 +96,7 @@ export function CalendarTaskChip({
         )}
         style={{
           ...draggableStyle,
-          backgroundColor: `${categoryColor}22`,
+          backgroundColor: `color-mix(in srgb, ${categoryColor} 13%, transparent)`,
           borderLeft: `2px solid ${categoryColor}`,
         }}
       >
@@ -135,7 +134,7 @@ export function CalendarTaskChip({
         )}
         style={{
           ...draggableStyle,
-          backgroundColor: `${categoryColor}25`,
+          backgroundColor: `color-mix(in srgb, ${categoryColor} 15%, transparent)`,
           borderLeft: `2.5px solid ${categoryColor}`,
           color: "var(--color-text-1)",
         }}
@@ -178,9 +177,9 @@ export function CalendarTaskChip({
       )}
       style={{
         ...draggableStyle,
-        backgroundColor: `${categoryColor}30`,
+        backgroundColor: `color-mix(in srgb, ${categoryColor} 19%, transparent)`,
         borderLeft: `3px solid ${categoryColor}`,
-        border: `1px solid ${categoryColor}40`,
+        border: `1px solid color-mix(in srgb, ${categoryColor} 25%, transparent)`,
         borderLeftWidth: "3px",
       }}
     >
@@ -203,19 +202,18 @@ export function CalendarTaskChip({
 /** Ghost overlay shown during drag across the whole DndContext */
 export function CalendarTaskChipOverlay({ task }: { task: Task }) {
   const userSettings = useAppStore((s) => s.userSettings);
-  const categoryColor = resolveCategoryColor(
+  const categoryColor = categoryInk(
     task.category,
     userSettings?.do_category_colors,
-    "var(--color-text-3)",
   );
 
   return (
     <div
       className="pointer-events-none scale-105 rotate-1 overflow-hidden rounded-md px-2 py-1 shadow-2xl"
       style={{
-        backgroundColor: `${categoryColor}40`,
+        backgroundColor: `color-mix(in srgb, ${categoryColor} 25%, transparent)`,
         borderLeft: `3px solid ${categoryColor}`,
-        border: `1px solid ${categoryColor}60`,
+        border: `1px solid color-mix(in srgb, ${categoryColor} 38%, transparent)`,
         borderLeftWidth: "3px",
         width: 160,
         minHeight: 40,

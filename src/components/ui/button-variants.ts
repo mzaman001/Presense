@@ -30,6 +30,9 @@ const buttonVariants = cva(
           // 44px on touch screens, 40px where a fine pointer is the norm.
           "h-11 md:h-10 px-5 rounded-[var(--radius-md)] text-[length:var(--text-md)] font-medium gap-2",
         sm: "h-9 px-4 rounded-[var(--radius-md)] text-[length:var(--text-body)] font-medium gap-1.5",
+        // A panel's footer.
+        panel:
+          "h-11 px-2.5 md:px-4 rounded-full text-[length:var(--text-md)] font-medium gap-2",
         icon: "size-10 md:size-9 rounded-[var(--radius-md)]",
       },
     },

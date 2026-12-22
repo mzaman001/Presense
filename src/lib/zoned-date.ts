@@ -92,6 +92,20 @@ export function formatWeekdayDate(date: Date, timeZone?: string): string {
   }).format(date);
 }
 
+/** "Monday" */
+export function formatWeekday(date: Date, timeZone?: string): string {
+  return formatter("weekdayName", timeZone, { weekday: "long" }).format(date);
+}
+
+/** "Tuesday, December 22" */
+export function formatLongDate(date: Date, timeZone?: string): string {
+  return formatter("long", timeZone, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(date);
+}
+
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** 0 = Monday … 6 = Sunday, for `date` in `timeZone`. */

@@ -10,19 +10,13 @@ import {
   Play,
   ArrowRight,
   CheckCircle2,
-  MessageSquare,
   Sparkles,
-  MapPin,
   CalendarDays,
+  Inbox,
   Save,
-  Zap,
-  Sunrise,
-  Sun,
-  Moon,
 } from "lucide-react";
 import { m, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { TaskAddPanel } from "@/components/features/TaskAddPanelLazy";
 import { useRealtime } from "@/hooks/useRealtime";
 import { ContextualTip } from "@/components/ui/ContextualTip";
@@ -44,7 +38,11 @@ import {
   summarizeDashboard,
   type DashboardRows,
 } from "@/lib/dashboard";
-import { PageSkeleton } from "@/components/ui/Skeleton";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Landscape } from "@/components/ui/Landscape";
+import { ENSO_BRUSH_SMALL } from "@/components/ui/enso-brush-small";
+import { skyFor } from "@/lib/sky";
+import { PomodoroTimer } from "@/components/layout/DynamicModals";
 import { greetingFor, hourIn } from "@/lib/greeting";
 import { preloadRitualOverlay } from "@/components/layout/RitualOverlayDynamic";
 import type { Clock as ListClock } from "@/lib/do-buckets";
@@ -57,6 +55,7 @@ import {
   addDaysKey,
   dateKeyIn,
   deviceTimeZone,
+  formatLongDate,
   formatShortDate,
   formatShortDateWithYear,
   weekdayIndexIn,
@@ -91,11 +90,14 @@ function RitualStatusBadge({
 
   if (morningDone && eveningDone) {
     return (
-      <div className="text-ui inline-flex items-center gap-1.5 font-medium text-[var(--status-done)]">
-        <UiIcon className="h-3.5 w-3.5" icon={CheckCircle2} /> Day complete —
-        Great work today
+      <div className="text-ui inline-flex items-center gap-1.5 font-medium text-[var(--text-1)]">
+        <UiIcon
+          className="h-3.5 w-3.5 text-[var(--accent-text)]"
+          icon={CheckCircle2}
+        />{" "}
+        Day complete. Great work today
         {plannedDays > 1 && (
-          <span className="ml-1 opacity-80">
+          <span className="ml-1">
             · planned {plannedDays} of the last 7 days
           </span>
         )}
@@ -105,15 +107,15 @@ function RitualStatusBadge({
 
   if (morningDone) {
     return (
-      <div className="text-ui inline-flex items-center gap-1.5 text-[var(--text-3)]">
+      <div className="text-ui inline-flex items-center gap-1.5 text-[var(--text-2)]">
         <UiIcon
           className="h-3.5 w-3.5 text-[var(--accent)]"
           icon={CheckCircle2}
         />{" "}
-        Day planned <span className="mx-1 opacity-50">•</span> Evening review at{" "}
+        Day planned <span aria-hidden="true">·</span> Evening review at{" "}
         {shutdownAmPm}
         {plannedDays > 1 && (
-          <span className="ml-1 opacity-50">
+          <span className="ml-1">
             · planned {plannedDays} of the last 7 days
           </span>
         )}
@@ -126,10 +128,13 @@ function RitualStatusBadge({
       onClick={() => setActiveRitual("morning")}
       onPointerEnter={preloadRitualOverlay}
       onFocus={preloadRitualOverlay}
-      className="text-ui group inline-flex min-h-9 items-center gap-1.5 text-left font-medium text-[var(--accent-text)] transition-colors hover:text-[var(--accent-hot)]"
+      className="text-ui group inline-flex min-h-11 items-center gap-1.5 text-left font-medium text-[var(--text-1)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:decoration-current"
     >
-      <UiIcon className="h-3.5 w-3.5" icon={Sparkles} /> You haven&apos;t
-      planned your day yet
+      <UiIcon
+        className="h-3.5 w-3.5 text-[var(--accent-text)]"
+        icon={Sparkles}
+      />{" "}
+      You haven&apos;t planned your day yet
       <UiIcon
         className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
         icon={ArrowRight}
@@ -178,12 +183,16 @@ export function HomeView({
   const [showReview, setShowReview] = useState(false);
   return (
     <DisplayClockProvider clock={clock}>
-      <div className="animate-in fade-in slide-in-from-bottom-4 mx-auto max-w-4xl space-y-6 duration-300">
+      <div className="relative space-y-8">
+        <Landscape
+          place="home"
+          sky={skyFor(hourIn(clock.timeZone, new Date(clock.now)))}
+        />
         <HomeHeaderBar
           header={header}
           clock={clock}
           showReview={showReview}
-          onToggleReview={() => setShowReview((shown) => !shown)}
+          onCloseReview={() => setShowReview(false)}
           badge={
             <Suspense fallback={null}>
               <StreamedRitualBadge rowsPromise={rowsPromise} clock={clock} />
@@ -197,11 +206,15 @@ export function HomeView({
           description={`Quick Capture takes anything, typed, spoken or shared from another app. Your Evening review opens at ${header.eveningReview}. And there are no streaks here: miss a day and nothing breaks.`}
         />
 
-        <Suspense fallback={<PageSkeleton count={4} type="card" />}>
+        <Suspense fallback={<HomeSkeleton />}>
           <StreamedDashboard
             rowsPromise={rowsPromise}
             clock={clock}
             showReview={showReview}
+            onShowReview={() => {
+              setShowReview(true);
+              window.scrollTo({ top: 0 });
+            }}
           />
         </Suspense>
       </div>
@@ -235,10 +248,12 @@ function StreamedDashboard({
   rowsPromise,
   clock,
   showReview,
+  onShowReview,
 }: {
   rowsPromise: Promise<DashboardRows | null>;
   clock: ListClock;
   showReview: boolean;
+  onShowReview: () => void;
 }) {
   const serverRows = useStreamedRows(rowsPromise);
   return (
@@ -246,6 +261,7 @@ function StreamedDashboard({
       serverRows={serverRows}
       clock={clock}
       showReview={showReview}
+      onShowReview={onShowReview}
     />
   );
 }
@@ -283,13 +299,13 @@ function HomeHeaderBar({
   header,
   clock,
   showReview,
-  onToggleReview,
+  onCloseReview,
   badge,
 }: {
   header: HomeHeader;
   clock: ListClock;
   showReview: boolean;
-  onToggleReview: () => void;
+  onCloseReview: () => void;
   badge: React.ReactNode;
 }) {
   const displayName = useAppStore((s) => s.userSettings?.display_name);
@@ -297,56 +313,136 @@ function HomeHeaderBar({
   // first render, so it matches the HTML, then the device's.
   const greeting = greetingFor(hourIn(clock.timeZone, new Date(clock.now)));
   const firstName = displayName?.split(" ")[0] || header.firstName;
-  // Follows the greeting text (not the clock) so the server HTML and the
-  // first client render always pick the same glyph.
-  const GreetingGlyph =
-    greeting === "Good morning"
-      ? Sunrise
-      : greeting === "Good afternoon"
-        ? Sun
-        : Moon;
   return (
-    <header className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="space-y-2">
-        <h1 className="text-page-greeting font-heading text-[var(--text-1)]">
-          <GreetingGlyph
-            aria-hidden="true"
-            strokeWidth={1.5}
-            className="mr-2.5 inline-block size-[0.72em] -translate-y-[0.1em] text-[var(--accent-text)]"
-          />
-          {greeting}
-          <span className="text-[var(--text-3)]">
-            {firstName ? `, ${firstName}` : ", you"}.
-          </span>
-        </h1>
-        {/* Height reserved: the badge needs the data, and appearing
-            later must not push the page down. */}
-        <div className="min-h-9">{badge}</div>
+    <header
+      data-falls=""
+      className="flex min-h-[204px] flex-col items-start md:min-h-[250px]"
+    >
+      <h1 className="home-title font-heading max-w-[11em] text-[var(--text-1)] md:max-w-none">
+        {greeting}
+        {firstName ? `, ${firstName}` : ""}
+      </h1>
+      <p className="text-body mt-2 text-[var(--text-2)]">
+        {formatLongDate(new Date(clock.now), clock.timeZone)}
+      </p>
+      {/* Height reserved: the badge needs the data, and appearing
+          later must not push the page down. */}
+      <div className="flex min-h-11 max-w-[17rem] items-center md:max-w-none">
+        {badge}
       </div>
-      <button
-        onClick={onToggleReview}
-        className={cn(
-          "-ml-3 flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-lg px-3 text-[length:var(--text-ui)] font-medium whitespace-nowrap transition-colors sm:ml-0 sm:self-auto",
-          showReview
-            ? "text-[var(--color-text-1)]"
-            : "text-[var(--color-text-3)] hover:text-[var(--color-text-1)]",
-        )}
-      >
-        <UiIcon className="h-3.5 w-3.5" icon={CalendarDays} />
-        {showReview ? "Back to Dashboard" : "Week in Review"}
-      </button>
+      {showReview && (
+        <Button variant="secondary" onClick={onCloseReview} className="mt-auto">
+          Back to Home
+        </Button>
+      )}
     </header>
   );
 }
+
+/** The dashboard's own shapes, in lines: the page underneath has no boxes. */
+function HomeSkeleton() {
+  return (
+    <div className="grid gap-10 md:grid-cols-2 md:gap-x-16">
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-3/4" />
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-11 w-36 rounded-full" />
+      </div>
+      <div className="space-y-6">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-4">
+            <Skeleton className="size-6 rounded-full" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+/** How much of a day's circle is painted: a full circle at four or more. */
+const inkFor = (effort: number) =>
+  effort <= 0 ? 0 : Math.min(372, 72 + effort * 75);
+
+/**
+ * The week as seven brush circles, painted by what each day held. An empty
+ * day is only a faint circle: nothing is broken or lost.
+ */
+function WeekRings({ effort, today }: { effort: number[]; today: number }) {
+  return (
+    <>
+      {/* One copy of the brush for all seven. */}
+      <svg width="0" height="0" aria-hidden="true" className="absolute">
+        <symbol id="week-brush" viewBox="0 0 100 100" overflow="visible">
+          <path d={ENSO_BRUSH_SMALL} />
+        </symbol>
+      </svg>
+      <ol className="flex max-w-md justify-between">
+        {effort.map((held, i) => (
+          <li
+            key={DAYS[i]}
+            aria-current={i === today ? "date" : undefined}
+            className="flex flex-col items-center gap-1.5"
+          >
+            <span className="relative block size-9 text-[var(--text-1)]">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 100 100"
+                className="week-ring week-ring-ghost absolute inset-0"
+              >
+                <use href="#week-brush" />
+              </svg>
+              {held > 0 && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 100 100"
+                  className="week-ring week-ring-ink absolute inset-0"
+                  style={
+                    { "--enso-p": `${inkFor(held)}deg` } as React.CSSProperties
+                  }
+                >
+                  <use href="#week-brush" />
+                </svg>
+              )}
+              {i === today && (
+                <span className="absolute inset-0 m-auto size-1.5 rounded-full bg-[var(--accent)]" />
+              )}
+            </span>
+            <span aria-hidden="true" className="text-meta text-[var(--text-3)]">
+              {DAYS[i][0]}
+            </span>
+            <span className="sr-only">
+              {DAYS[i]}: {held === 0 ? "nothing logged" : `${held} done`}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function HomeDashboard({
   serverRows,
   clock,
   showReview,
+  onShowReview,
 }: {
   serverRows: DashboardRows | undefined;
   clock: ListClock;
   showReview: boolean;
+  onShowReview: () => void;
 }) {
   const userId = useUserId();
   const supabase = useMemo(() => createClient(), []);
@@ -367,19 +463,23 @@ function HomeDashboard({
   const [completing, setCompleting] = useState<string | null>(null);
   const haptics = useHaptics();
 
-  const { data: rows, isLoading: rowsLoading } = useDashboardRows(serverRows);
+  const {
+    data: rows,
+    isLoading: loading,
+    isError,
+    isFetching,
+    refetch,
+  } = useDashboardRows(serverRows);
   // Week, day and planned-day boundaries in the clock's timezone, so the
   // server can draw Home with its data (it used to wait for hydration).
   const dashboardData = useMemo(
     () => (rows ? summarizeDashboard(rows, clock) : undefined),
     [rows, clock],
   );
-  const loading = rowsLoading;
 
   const {
     tasks = [],
     inboxItems = [],
-    threadsCount = 0,
     activeTasksCount = 0,
     doneTasks = [],
     pomodorosThisWeek = 0,
@@ -387,8 +487,9 @@ function HomeDashboard({
     focusMinutesThisWeek = 0,
     focusMinutesLastWeek = 0,
     dayCounts = [],
+    dayEffort = [],
+    todayIndex = -1,
     plannedDays = 0,
-    locationsCount = 0,
   } = dashboardData || {};
 
   // Same feel as the Do page: haptic + completion moment straight away, the
@@ -527,11 +628,131 @@ function HomeDashboard({
   const refreshData = () =>
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
-  // Both tables already invalidate ["dashboard"] in useRealtime.
+  // Already invalidates ["dashboard"] in useRealtime.
   useRealtime("items");
-  useRealtime("threads");
+
+  /** "Not today": hides the task until this time tomorrow, with Undo. */
+  const snooze = async (task: TaskItem) => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const snoozedTask = task;
+
+    // Save current states for rollback
+    const previousDashboard = queryClient.getQueryData(["dashboard"]);
+    const previousTasks = queryClient.getQueryData(["tasks"]);
+
+    // Optimistic UI updates
+    /* @todo: Untyped usage justified per TOOL-01 */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    queryClient.setQueryData(["dashboard"], (old: any) => {
+      if (!old) return old;
+      return {
+        ...old,
+        /* @todo: Untyped usage justified per TOOL-01 */
+        tasks: old.tasks.filter(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (t: any) => t.id !== snoozedTask.id,
+        ),
+      };
+    });
+    /* @todo: Untyped usage justified per TOOL-01 */
+    queryClient.setQueryData(
+      ["tasks"],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (old: any[] | undefined) =>
+        old?.filter((t) => t.id !== snoozedTask.id) ?? [],
+    );
+
+    try {
+      useAppStore.getState().markMutation();
+      const { error } = await supabase
+        .from("items")
+        .update({ snoozed_until: tomorrow.toISOString() })
+        .eq("id", snoozedTask.id);
+      if (error) throw error;
+
+      queryClient.invalidateQueries({
+        queryKey: ["dashboard"],
+      });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+
+      toast.success("Snoozed until tomorrow", {
+        duration: 8000,
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            const currentDashboard = queryClient.getQueryData(["dashboard"]);
+            const currentTasks = queryClient.getQueryData(["tasks"]);
+
+            // Optimistic restore (put task back)
+            /* @todo: Untyped usage justified per TOOL-01 */
+            queryClient.setQueryData(
+              ["dashboard"],
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (old: any) => {
+                if (!old) return old;
+                return {
+                  ...old,
+                  tasks: [
+                    ...old.tasks,
+                    { ...snoozedTask, snoozed_until: null },
+                  ],
+                };
+              },
+            );
+            /* @todo: Untyped usage justified per TOOL-01 */
+            queryClient.setQueryData(
+              ["tasks"],
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (old: any[] | undefined) =>
+                old ? [...old, { ...snoozedTask, snoozed_until: null }] : [],
+            );
+
+            try {
+              useAppStore.getState().markMutation();
+              const { error: undoError } = await supabase
+                .from("items")
+                .update({ snoozed_until: null })
+                .eq("id", snoozedTask.id);
+              if (undoError) throw undoError;
+
+              queryClient.invalidateQueries({
+                queryKey: ["dashboard"],
+              });
+              queryClient.invalidateQueries({
+                queryKey: ["tasks"],
+              });
+              toast.success("Snooze reversed");
+            } catch {
+              // Rollback undo
+              queryClient.setQueryData(["dashboard"], currentDashboard);
+              queryClient.setQueryData(["tasks"], currentTasks);
+              toast.error("Failed to undo snooze");
+            }
+          },
+        },
+      });
+    } catch {
+      // Rollback snooze
+      queryClient.setQueryData(["dashboard"], previousDashboard);
+      queryClient.setQueryData(["tasks"], previousTasks);
+      toast.error("Failed to snooze task");
+    }
+  };
 
   const primaryTask = tasks.length > 0 ? tasks[0] : null;
+
+  const sessionMinutes = userSettings?.pomodoro_duration || 25;
+  const startFocus = (how: { autoStart?: boolean; minutes?: number }) => {
+    if (!primaryTask) return;
+    setActiveTimer({
+      taskId: primaryTask.id,
+      taskTitle: primaryTask.title,
+      firstStep: primaryTask.first_step,
+      ...how,
+    });
+  };
 
   let heroReason = "Earliest deadline";
   if (primaryTask) {
@@ -554,7 +775,19 @@ function HomeDashboard({
   return (
     <>
       {loading ? (
-        <PageSkeleton count={4} type="card" />
+        <HomeSkeleton />
+      ) : !rows && isError ? (
+        <div role="alert" className="flex flex-col items-start gap-4 py-6">
+          <h2 className="home-focus font-heading text-[var(--text-1)]">
+            Your day didn&apos;t load
+          </h2>
+          <p className="text-body text-[var(--text-2)]">
+            Nothing is lost. Check your connection and try again.
+          </p>
+          <Button onClick={() => void refetch()} disabled={isFetching}>
+            {isFetching ? "Trying…" : "Try again"}
+          </Button>
+        </div>
       ) : showReview ? (
         <div className="space-y-6">
           <GlassCard className="flex items-center gap-3 p-4">
@@ -718,422 +951,206 @@ function HomeDashboard({
           )}
         </div>
       ) : (
-        <>
-          {/* Inbox banner removed, using Inbox Section below Up Next instead */}
-
-          {/* Focus Now Hero Card */}
-          {primaryTask ? (
-            <GlassCard
-              variant="hero"
-              className="relative overflow-hidden p-5 sm:p-8"
-            >
-              <div className="relative z-10 flex h-full flex-col items-center justify-center px-1 py-6 text-center sm:p-10">
-                <span className="text-label mb-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-dim)] px-3 py-1.5 text-[var(--accent-text)]">
-                  <Zap
-                    aria-hidden="true"
-                    className="size-3.5"
-                    strokeWidth={2}
-                  />
-                  Focus now
-                </span>
-                <h2 className="font-heading mb-1 text-[length:var(--text-title-3xl)] leading-tight font-medium text-balance text-[var(--text-1)]">
+        <div className="grid gap-x-16 gap-y-12 md:grid-cols-2 md:grid-rows-[auto_1fr] lg:gap-x-24">
+          <section data-falls="" aria-label="Focus now">
+            {primaryTask ? (
+              <>
+                <h2 className="home-focus font-heading text-[var(--text-1)]">
                   {primaryTask.title}
                 </h2>
-                <p className="text-label mb-4 text-[var(--text-3)]">
+                {primaryTask.first_step && (
+                  <p className="text-body-lg mt-3 max-w-prose text-[var(--text-2)]">
+                    Start small: {primaryTask.first_step}
+                  </p>
+                )}
+                <p className="text-ui mt-2 text-[var(--text-3)]">
                   {heroReason}
                 </p>
-                <p className="mb-6 text-lg text-[var(--text-2)]">
-                  {primaryTask.first_step}
-                </p>
-
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    setActiveTimer({
-                      taskId: primaryTask.id,
-                      taskTitle: primaryTask.title,
-                      firstStep: primaryTask.first_step,
-                    })
-                  }
-                  className=""
-                >
-                  <UiIcon className="h-4 w-4 fill-[currentColor]" icon={Play} />
-                  <span>Start session</span>
-                </Button>
-                <button
-                  onClick={async () => {
-                    const tomorrow = new Date();
-                    tomorrow.setDate(tomorrow.getDate() + 1);
-
-                    const snoozedTask = primaryTask;
-
-                    // Save current states for rollback
-                    const previousDashboard = queryClient.getQueryData([
-                      "dashboard",
-                    ]);
-                    const previousTasks = queryClient.getQueryData(["tasks"]);
-
-                    // Optimistic UI updates
-                    /* @todo: Untyped usage justified per TOOL-01 */
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    queryClient.setQueryData(["dashboard"], (old: any) => {
-                      if (!old) return old;
-                      return {
-                        ...old,
-                        /* @todo: Untyped usage justified per TOOL-01 */
-                        tasks: old.tasks.filter(
-                          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                          (t: any) => t.id !== snoozedTask.id,
-                        ),
-                      };
-                    });
-                    /* @todo: Untyped usage justified per TOOL-01 */
-                    queryClient.setQueryData(
-                      ["tasks"],
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      (old: any[] | undefined) =>
-                        old?.filter((t) => t.id !== snoozedTask.id) ?? [],
-                    );
-
-                    try {
-                      useAppStore.getState().markMutation();
-                      const { error } = await supabase
-                        .from("items")
-                        .update({ snoozed_until: tomorrow.toISOString() })
-                        .eq("id", snoozedTask.id);
-                      if (error) throw error;
-
-                      queryClient.invalidateQueries({
-                        queryKey: ["dashboard"],
-                      });
-                      queryClient.invalidateQueries({ queryKey: ["tasks"] });
-
-                      toast.success("Snoozed until tomorrow", {
-                        duration: 8000,
-                        action: {
-                          label: "Undo",
-                          onClick: async () => {
-                            const currentDashboard = queryClient.getQueryData([
-                              "dashboard",
-                            ]);
-                            const currentTasks = queryClient.getQueryData([
-                              "tasks",
-                            ]);
-
-                            // Optimistic restore (put task back)
-                            /* @todo: Untyped usage justified per TOOL-01 */
-                            queryClient.setQueryData(
-                              ["dashboard"],
-                              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                              (old: any) => {
-                                if (!old) return old;
-                                return {
-                                  ...old,
-                                  tasks: [
-                                    ...old.tasks,
-                                    { ...snoozedTask, snoozed_until: null },
-                                  ],
-                                };
-                              },
-                            );
-                            /* @todo: Untyped usage justified per TOOL-01 */
-                            queryClient.setQueryData(
-                              ["tasks"],
-                              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                              (old: any[] | undefined) =>
-                                old
-                                  ? [
-                                      ...old,
-                                      { ...snoozedTask, snoozed_until: null },
-                                    ]
-                                  : [],
-                            );
-
-                            try {
-                              useAppStore.getState().markMutation();
-                              const { error: undoError } = await supabase
-                                .from("items")
-                                .update({ snoozed_until: null })
-                                .eq("id", snoozedTask.id);
-                              if (undoError) throw undoError;
-
-                              queryClient.invalidateQueries({
-                                queryKey: ["dashboard"],
-                              });
-                              queryClient.invalidateQueries({
-                                queryKey: ["tasks"],
-                              });
-                              toast.success("Snooze reversed");
-                            } catch {
-                              // Rollback undo
-                              queryClient.setQueryData(
-                                ["dashboard"],
-                                currentDashboard,
-                              );
-                              queryClient.setQueryData(["tasks"], currentTasks);
-                              toast.error("Failed to undo snooze");
-                            }
-                          },
-                        },
-                      });
-                    } catch {
-                      // Rollback snooze
-                      queryClient.setQueryData(
-                        ["dashboard"],
-                        previousDashboard,
-                      );
-                      queryClient.setQueryData(["tasks"], previousTasks);
-                      toast.error("Failed to snooze task");
-                    }
-                  }}
-                  className="mt-4 text-xs text-[var(--text-3)] underline decoration-dashed underline-offset-4 transition-colors hover:text-[var(--text-1)]"
-                >
-                  Snooze until tomorrow
-                </button>
-                {/* Offered at the moment of putting it off again, never
-                      pushed: the stuck-task help (What's in the way?). */}
-                {isStuck(primaryTask) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      useAppStore.getState().setStuckHelpTask(primaryTask)
-                    }
-                    className="mt-4 ml-4 text-xs text-[var(--accent-text)] underline decoration-dotted underline-offset-4 transition-colors hover:text-[var(--accent-hot)]"
+                <div className="mt-6 flex flex-wrap items-center gap-x-1 gap-y-2">
+                  <Button
+                    onClick={() => startFocus({ autoStart: true })}
+                    onPointerEnter={PomodoroTimer.preload}
+                    onPointerDown={PomodoroTimer.preload}
+                    onFocus={PomodoroTimer.preload}
+                    className="mr-1 h-12 rounded-full px-5 sm:mr-3 sm:px-6 md:h-12"
                   >
-                    What&apos;s in the way?
-                  </button>
-                )}
-              </div>
-            </GlassCard>
-          ) : (
-            <GlassCard className="font-heading p-10 text-center text-[length:var(--text-title-xl)] text-[var(--text-2)]">
-              No active tasks. Take a breath.
-            </GlassCard>
-          )}
-
-          {/* Bento 4-card overview — deliberately the lightest-weight row on
-                the page: small counters, muted (non-accent) icon tone, and
-                tight padding, so they read as minor context rather than
-                competing with the hero or the weekly-effort row below. */}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {[
-              {
-                href: "/do",
-                icon: CheckCircle2,
-                value: activeTasksCount,
-                label: "Active Tasks",
-              },
-              {
-                href: null,
-                icon: Sparkles,
-                value: plannedDays,
-                label: "of 7 days planned",
-              },
-              {
-                href: "/think",
-                icon: MessageSquare,
-                value: threadsCount,
-                label: "Open Threads",
-              },
-              {
-                href: "/remember/locations",
-                icon: MapPin,
-                value: locationsCount,
-                label: "Locations",
-              },
-            ].map((tile, i) => {
-              const card = (
-                <GlassCard
-                  hoverable={!!tile.href}
-                  className="flex h-full flex-col justify-between p-4"
-                >
-                  <UiIcon
-                    size={16}
-                    strokeWidth={1.5}
-                    className="mb-3 shrink-0 text-[var(--color-text-3)]"
-                    icon={tile.icon}
-                  />
-                  <div>
-                    <div className="font-heading text-[length:var(--text-title-2xl)] leading-none text-[var(--text-1)] tabular-nums">
-                      <AnimatedNumber value={tile.value} />
-                    </div>
-                    <div className="text-meta mt-1.5 text-[var(--text-3)]">
-                      {tile.label}
-                    </div>
-                  </div>
-                </GlassCard>
-              );
-              return (
-                <m.div
-                  key={tile.label}
-                  className="h-full"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    delay: i * 0.05,
-                    duration: 0.2,
-                    ease: [0.25, 0.46, 0.45, 0.94],
-                  }}
-                >
-                  {tile.href ? (
-                    <Link href={tile.href} className="block h-full">
-                      {card}
-                    </Link>
-                  ) : (
-                    card
+                    <UiIcon className="h-4 w-4 fill-current" icon={Play} />
+                    Start {sessionMinutes} min
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      startFocus({ minutes: sessionMinutes > 5 ? 5 : 2 })
+                    }
+                    onPointerEnter={PomodoroTimer.preload}
+                    onFocus={PomodoroTimer.preload}
+                    className="rounded-full px-2.5 sm:px-3.5 md:h-11"
+                  >
+                    Shorter
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => void snooze(primaryTask)}
+                    className="rounded-full px-2.5 sm:px-3.5 md:h-11"
+                  >
+                    Not today
+                  </Button>
+                  {/* Offered at the moment of putting it off again, never
+                        pushed: the stuck-task help (What's in the way?). */}
+                  {isStuck(primaryTask) && (
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        useAppStore.getState().setStuckHelpTask(primaryTask)
+                      }
+                      className="rounded-full px-2.5 text-[var(--accent-text)] sm:px-3.5 md:h-11"
+                    >
+                      What&apos;s in the way?
+                    </Button>
                   )}
-                </m.div>
-              );
-            })}
-          </div>
-
-          {/* Weekly-effort summary — real secondary weight: bigger type
-                and an accent-tinted number, one visible step down from the
-                hero but clearly above the bento row's minor counters. */}
-          <m.div
-            className="mt-6"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              delay: 0.2,
-              duration: 0.24,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-          >
-            <GlassCard className="grid grid-cols-2 divide-x divide-[var(--border-subtle)] p-0">
-              {[
-                { label: "Focus sessions", value: pomodorosThisWeek },
-                { label: "Tasks finished", value: doneTasks.length },
-              ].map((stat) => (
-                <div key={stat.label} className="flex flex-col gap-1.5 p-5">
-                  <span className="text-label text-[var(--text-3)]">
-                    This week
-                  </span>
-                  <span className="font-heading text-[length:var(--text-title-3xl)] leading-none text-[var(--accent-text)] tabular-nums">
-                    <AnimatedNumber value={stat.value} />
-                  </span>
-                  <span className="text-body text-[var(--text-2)]">
-                    {stat.label}
-                  </span>
                 </div>
-              ))}
-            </GlassCard>
-          </m.div>
+              </>
+            ) : (
+              <>
+                <h2 className="home-focus font-heading text-[var(--text-1)]">
+                  Nothing needs you
+                </h2>
+                <p className="text-body-lg mt-3 text-[var(--text-2)]">
+                  No active tasks. Take a breath.
+                </p>
+              </>
+            )}
+          </section>
 
           {userSettings?.daily_briefing !== false && (
-            <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-              {/* Today's Tasks */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-section-title text-[var(--text-1)]">
-                    Up Next
-                  </h3>
-                  <Link
-                    href="/do"
-                    className="flex items-center gap-1 text-xs text-[var(--color-text-3)] hover:text-[var(--color-text-1)]"
-                  >
-                    {tasks.length > 1
-                      ? `${Math.min(5, tasks.length - 1)} of ${tasks.length - 1} tasks shown — `
-                      : ""}
-                    View all <UiIcon className="h-3 w-3" icon={ArrowRight} />
-                  </Link>
-                </div>
+            <section
+              data-falls=""
+              aria-labelledby="home-next"
+              className="md:col-start-2 md:row-span-2 md:row-start-1"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <h2
+                  id="home-next"
+                  className="text-section-title text-[var(--text-1)]"
+                >
+                  Up next
+                </h2>
+                <Link
+                  href="/do"
+                  className="text-ui -mr-3 inline-flex min-h-11 items-center rounded-full px-3 font-medium text-[var(--text-2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+                >
+                  {activeTasksCount > 6
+                    ? `View all ${activeTasksCount}`
+                    : "View all"}
+                </Link>
+              </div>
+              <ul className="divide-y divide-[var(--border-subtle)]">
                 <AnimatePresence initial={false} mode="popLayout">
-                  {tasks.slice(1, 6).map((task, i) => (
-                    <m.div
+                  {tasks.slice(1, 6).map((task) => (
+                    <m.li
                       key={task.id}
                       layout
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{
                         opacity: 0,
-                        scale: 0.97,
                         x: -16,
-                        transition: { duration: 0.24, ease: [0.4, 0, 1, 1] },
+                        transition: { duration: 0.2, ease: [0.4, 0, 1, 1] },
                       }}
-                      transition={{
-                        delay: i * 0.05,
-                        duration: 0.2,
-                        ease: [0.25, 0.46, 0.45, 0.94],
-                      }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex items-center gap-4"
                     >
-                      <GlassCard
-                        hoverable
-                        className="flex items-start justify-between gap-3 p-4"
+                      <button
+                        type="button"
+                        onClick={(e) => completeTask(e, task.id)}
+                        aria-label={`Complete ${task.title}`}
+                        aria-pressed={completing === task.id}
+                        className={cn(
+                          "task-check !mt-0",
+                          completing === task.id && "checked",
+                        )}
+                      >
+                        {completing === task.id && <Enso size={28} draw />}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
                           setTaskToEdit(task);
                           setIsTaskPanelOpen(true);
                         }}
+                        className={cn(
+                          "group min-h-16 min-w-0 flex-1 py-3 text-left",
+                          completing === task.id && "is-done",
+                        )}
                       >
-                        <button
-                          type="button"
-                          onClick={(e) => completeTask(e, task.id)}
-                          aria-label={`Complete ${task.title}`}
-                          aria-pressed={completing === task.id}
-                          className={cn(
-                            "task-check",
-                            completing === task.id && "checked",
-                          )}
-                        >
-                          {completing === task.id && <Enso size={28} draw />}
-                        </button>
-                        <div
-                          className={cn(
-                            "min-w-0 flex-1",
-                            completing === task.id && "is-done",
-                          )}
-                        >
-                          <h4 className="text-card-title text-[var(--text-1)]">
-                            <span className="task-title-strike">
-                              {task.title}
-                            </span>
-                          </h4>
-                          <p className="mt-0.5 truncate text-xs text-[var(--color-text-3)]">
-                            {task.first_step}
-                          </p>
-                        </div>
-                        <UiIcon
-                          className="mt-1 ml-2 h-4 w-4 shrink-0 text-[var(--color-text-3)]"
-                          icon={ArrowRight}
-                        />
-                      </GlassCard>
-                    </m.div>
+                        <span className="text-card-title line-clamp-2 text-[var(--text-1)] transition-colors group-hover:text-[var(--accent-text)]">
+                          <span className="task-title-strike">
+                            {task.title}
+                          </span>
+                        </span>
+                        {(task.first_step || task.deadline) && (
+                          <span className="text-ui mt-0.5 block truncate text-[var(--text-3)]">
+                            {task.first_step ||
+                              formatShortDate(
+                                new Date(task.deadline!),
+                                clock.timeZone,
+                              )}
+                          </span>
+                        )}
+                      </button>
+                    </m.li>
                   ))}
                 </AnimatePresence>
-                {tasks.length <= 1 && (
-                  <div className="rounded-2xl border border-[var(--border-subtle)] p-5 text-center text-[length:var(--text-body)] text-[var(--text-3)]">
-                    Nothing else waiting. Enjoy the quiet.
-                  </div>
-                )}
-              </div>
-
-              {/* Inbox Section */}
-              {inboxItems.length > 0 && (
-                <div className="space-y-4">
-                  <div className="mb-2 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-section-title text-[var(--text-1)]">
-                        Inbox
-                      </h3>
-                      <div className="text-meta rounded-full bg-[var(--accent-dim)] px-2 py-0.5 font-medium text-[var(--accent-text)] tabular-nums">
-                        {inboxItems.length} new
-                      </div>
-                    </div>
-                    <Link
-                      href="/inbox"
-                      className="flex items-center gap-1 text-xs text-[var(--color-text-3)] hover:text-[var(--color-text-1)]"
-                    >
-                      View all <UiIcon className="h-3 w-3" icon={ArrowRight} />
-                    </Link>
-                  </div>
-                  <p className="text-sm text-[var(--color-text-3)]">
-                    Items waiting to be sorted.
-                  </p>
-                </div>
+              </ul>
+              {tasks.length <= 1 && (
+                <p className="text-body py-4 text-[var(--text-3)]">
+                  Nothing else waiting. Enjoy the quiet.
+                </p>
               )}
-            </div>
+              {inboxItems.length > 0 && (
+                <Link
+                  href="/inbox"
+                  className="text-body mt-4 -ml-3 inline-flex min-h-11 items-center gap-2.5 rounded-full px-3 text-[var(--text-2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+                >
+                  <UiIcon size={18} strokeWidth={1.5} icon={Inbox} />
+                  {inboxItems.length === 1
+                    ? "1 thought to sort"
+                    : `${inboxItems.length} thoughts to sort`}
+                </Link>
+              )}
+            </section>
           )}
-        </>
+
+          <section
+            data-falls=""
+            aria-labelledby="home-week"
+            className="md:col-start-1"
+          >
+            <div className="mb-4 flex items-center justify-between gap-4">
+              <h2
+                id="home-week"
+                className="text-section-title text-[var(--text-1)]"
+              >
+                This week
+              </h2>
+              <Button
+                variant="ghost"
+                onClick={onShowReview}
+                className="-mr-3 rounded-full px-3 text-[length:var(--text-ui)]"
+              >
+                Week in Review
+              </Button>
+            </div>
+            <WeekRings effort={dayEffort} today={todayIndex} />
+            <p className="text-ui mt-4 text-[var(--text-3)]">
+              {doneTasks.length + pomodorosThisWeek === 0
+                ? "Each day fills in as you finish things."
+                : `${count(doneTasks.length, "task")} finished, ${count(pomodorosThisWeek, "focus session")}.`}
+              {plannedDays > 0 &&
+                ` You planned ${plannedDays} of the last 7 days.`}
+            </p>
+          </section>
+        </div>
       )}
       <TaskAddPanel
         isOpen={isTaskPanelOpen}

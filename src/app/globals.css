@@ -269,9 +269,24 @@
   --status-danger-border: rgba(248, 113, 113, 0.25);
 
   /* === PRIORITY COLOURS === */
-  --priority-urgent: #ef4444;
-  --priority-high: #eab308;
-  --priority-medium: #22c55e;
+  --priority-urgent: #f87171;
+  --priority-high: #f0b454;
+  --priority-medium: #5fd68a;
+  --priority-low: #a9a1ab;
+
+  /* === CATEGORY COLOURS ===
+     Readable as text on a card, 4.5:1 and up. A colour the user picked is
+     moved to --cat-l lightness instead (categoryInk in lib/constants.ts). */
+  --cat-work: #8fb6f2;
+  --cat-study: #bda6fb;
+  --cat-personal: #62d0c2;
+  --cat-errand: #cdd06a;
+  --cat-health: #f291b2;
+  --cat-other: #a9a1ab;
+  --cat-l: 0.8;
+  /* A task from an earlier day, and steps already done. */
+  --warn: #f5b25c;
+  --ok: #9cc7a4;
 
   /* === GLASS RECIPE — canonical blur tokens === */
   --blur-modal: blur(
@@ -595,8 +610,20 @@
 
   /* === PRIORITY COLOURS — light-mode override === */
   --priority-urgent: #c42020;
-  --priority-high: #8f6300;
-  --priority-medium: #197a3e;
+  --priority-high: #935200;
+  --priority-medium: #167038;
+  --priority-low: #6d675f;
+
+  /* === CATEGORY COLOURS — light-mode override === */
+  --cat-work: #2d5da6;
+  --cat-study: #6b3fc4;
+  --cat-personal: #0f6e66;
+  --cat-errand: #66690f;
+  --cat-health: #b0305f;
+  --cat-other: #6d675f;
+  --cat-l: 0.48;
+  --warn: #a14b06;
+  --ok: #3f6b4c;
 
   /* === TOGGLE === */
   --toggle-track-off: rgba(33, 29, 23, 0.15);
@@ -886,6 +913,401 @@ h6 {
     position: relative;
   }
 
+  /* --- Panels (ui/Sheet.tsx) ----------------------------------------
+     One frame for everything that opens over a page: the same edges, the
+     same gap between groups, the same footer. */
+  .panel {
+    --panel-x: 24px;
+    position: relative;
+    display: flex;
+    width: 100%;
+    max-height: 90dvh;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--text-1) 13%, var(--bg-base));
+    border-bottom: 0;
+    border-radius: 28px 28px 0 0;
+    background: var(--bg-base);
+    box-shadow: var(--shadow-modal);
+  }
+  .panel-head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 2px 14px 0 var(--panel-x);
+  }
+  .panel-head h2 {
+    font-size: 1.8125rem;
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .panel-head p {
+    max-width: 46ch;
+    margin-top: 6px;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+  .panel-close {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-1) 6%, transparent);
+    color: var(--text-1);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  .panel-close:active {
+    transform: scale(0.95);
+  }
+  @media (hover: hover) {
+    .panel-close:hover {
+      background: color-mix(in srgb, var(--text-1) 11%, transparent);
+    }
+  }
+  .panel-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px var(--panel-x) 24px;
+  }
+  .panel-body-last {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  }
+  .panel-foot {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 14px var(--panel-x) calc(env(safe-area-inset-bottom, 0px) + 18px);
+    border-top: 1px solid var(--border-default);
+  }
+  .panel-foot > :first-child:not(:last-child) {
+    margin-right: auto;
+  }
+  @media (min-width: 768px) {
+    .panel {
+      --panel-x: 34px;
+      max-width: 620px;
+      max-height: 86vh;
+      border-bottom: inherit;
+      border-radius: 26px;
+    }
+    .panel-side {
+      flex: 1 1 auto;
+      max-width: 540px;
+      max-height: none;
+    }
+    .panel-head {
+      padding: 30px 24px 0 var(--panel-x);
+    }
+    .panel-head h2 {
+      font-size: 2rem;
+    }
+    .panel-body {
+      padding-block: 24px 28px;
+    }
+    .panel-foot {
+      padding-block: 16px 20px;
+    }
+  }
+  /* The groups in a panel's body, evenly spaced. */
+  .panel-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    align-content: start;
+  }
+  .panel .field-label,
+  .panel-label {
+    display: block;
+    margin-bottom: 9px;
+    font-size: 0.875rem;
+    font-weight: var(--weight-semibold);
+    color: var(--text-1);
+  }
+  .panel .input,
+  .panel .input:focus,
+  .panel-field {
+    min-height: 52px;
+    padding: 0 15px;
+    border: 1px solid color-mix(in srgb, var(--text-1) 20%, transparent);
+    border-radius: 15px;
+    background: var(--surface-card);
+    font-size: 1rem;
+    color: var(--text-1);
+  }
+  .panel .input:focus {
+    border-color: var(--accent);
+  }
+  /* A field with its icon on the left. */
+  .panel-field {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 11px;
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .panel-field:focus-within {
+    border-color: var(--accent);
+  }
+  .panel-field > svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: var(--text-2);
+  }
+  .panel-field > input {
+    min-width: 0;
+    flex: 1;
+    height: 50px;
+    background: transparent;
+    color: var(--text-1);
+    outline: none;
+  }
+  .panel-field > input::placeholder {
+    color: var(--text-3);
+  }
+  .panel .task-compose {
+    border-color: color-mix(in srgb, var(--text-1) 20%, transparent);
+    border-radius: 15px;
+    background: var(--surface-card);
+  }
+  .panel .task-compose:focus-within {
+    border-color: var(--accent);
+  }
+  /* The field's own icon opens the time picker, so it isn't drawn twice. */
+  .panel-time {
+    position: relative;
+    cursor: text;
+  }
+  .panel-time > input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 46px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  /* The same field at a chip's height, beside chips. */
+  .panel-field-sm {
+    width: auto;
+    min-height: 44px;
+    padding-inline: 13px;
+    gap: 8px;
+    border-radius: 22px;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .panel-field-sm > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .panel-field-sm > input {
+    height: 42px;
+  }
+  /* Rows that belong together, in one box with hairlines between them. */
+  .panel-box {
+    overflow: hidden;
+    border: 1px solid var(--border-default);
+    border-radius: 18px;
+    background: var(--surface-card);
+  }
+  .panel-box > * + * {
+    border-top: 1px solid var(--border-default);
+  }
+  .panel-row {
+    display: flex;
+    width: 100%;
+    min-height: 58px;
+    align-items: center;
+    gap: 13px;
+    padding: 8px 15px;
+    text-align: left;
+    font-size: 1rem;
+    color: var(--text-1);
+  }
+  .panel-row > svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: var(--text-2);
+  }
+  .panel-row b {
+    display: block;
+    font-weight: var(--weight-medium);
+  }
+  .panel-row small {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  @media (hover: hover) {
+    button.panel-row {
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+    button.panel-row:hover {
+      background: color-mix(in srgb, var(--text-1) 4%, transparent);
+    }
+  }
+  /* A coloured square for an icon (--k). */
+  .icon-chip {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--k) 13%, var(--surface-card));
+    color: var(--k);
+  }
+  .icon-chip > svg {
+    width: 21px;
+    height: 21px;
+  }
+  /* One answer out of several, each with a reason to pick it. */
+  .panel-choices {
+    display: grid;
+    gap: 8px;
+  }
+  .panel-choice {
+    display: flex;
+    min-height: 66px;
+    align-items: center;
+    gap: 13px;
+    padding: 10px 13px;
+    border: 1px solid var(--border-default);
+    border-radius: 17px;
+    background: var(--surface-card);
+    text-align: left;
+    font-size: 0.9375rem;
+    color: var(--text-1);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  .panel-choice:active {
+    transform: scale(0.98);
+  }
+  .panel-choice b {
+    display: block;
+    font-weight: var(--weight-semibold);
+  }
+  .panel-choice small {
+    display: block;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    color: var(--text-2);
+  }
+  .panel-choice[aria-pressed="true"] {
+    border-color: var(--k);
+    box-shadow: 0 0 0 1px var(--k);
+    background: color-mix(in srgb, var(--k) 9%, var(--surface-card));
+  }
+  .panel-choice-tall {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 14px 6px 12px;
+    text-align: center;
+    font-size: 0.875rem;
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .panel-choice-tall > svg {
+    width: 21px;
+    height: 21px;
+    margin-bottom: 6px;
+    color: var(--k);
+  }
+  .panel-choice-tall small {
+    font-weight: var(--weight-regular);
+  }
+  @media (min-width: 640px) {
+    .panel-choices {
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+  }
+  .panel-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  /* On a phone each row of coloured chips fits on one line. */
+  @media (max-width: 767px) {
+    .panel-chips-tight {
+      gap: 5px;
+    }
+    .panel-foot {
+      gap: 4px;
+    }
+    .panel-chips-tight > .chip-k {
+      padding-inline: 9px;
+    }
+    .panel-chips-tight > .chip-k > svg {
+      display: none;
+    }
+  }
+
+  /* Capture: the line being written, in large type. The mirror behind the
+     field sizes it and underlines what was understood. */
+  .capture-line {
+    position: relative;
+    font-family: var(--font-heading);
+    font-size: 1.6875rem;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .capture-line > div {
+    min-height: 1.3em;
+    color: transparent;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+  .capture-line mark {
+    color: transparent;
+    background: linear-gradient(
+        color-mix(in srgb, var(--accent) 34%, transparent),
+        color-mix(in srgb, var(--accent) 34%, transparent)
+      )
+      0 92% / 100% 32% no-repeat;
+  }
+  .capture-line > textarea {
+    font: inherit;
+    letter-spacing: inherit;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    overflow: hidden;
+    resize: none;
+    background: transparent;
+    color: var(--text-1);
+    caret-color: var(--accent);
+    outline: none;
+    overflow-wrap: break-word;
+  }
+  .capture-line > textarea::placeholder {
+    color: var(--text-3);
+  }
+
   /* Clear at the top of the page, so the sky runs behind it; solid as soon
      as anything scrolls underneath (data-lifted). */
   .mobile-top-bar {
@@ -1071,54 +1493,183 @@ h6 {
     transform: translateX(18px);
   }
 
-  /* === TASK ROW (TaskCard) ===
-     Round checkbox whose ring carries the priority (--check-ring), set
-     inline for Urgent/High/Medium; Low keeps the neutral ring. */
+  /* === TASK CARD (TaskCard) ===
+     A ring for the priority (--check-ring), a label for the category (--k),
+     and one look per state, set by data-state. */
+  .task-card-wrapper {
+    container-type: inline-size;
+  }
   .task-card {
-    border-color: var(--border-subtle);
-    box-shadow: none;
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: 13px;
+    padding: 14px 14px 14px 16px;
+    border: 1px solid var(--border-default);
+    border-radius: 18px;
+    background: var(--surface-card);
+    cursor: pointer;
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
-    .task-card:hover {
-      border-color: var(--border-default);
-      /* Tint over the card's own opaque fill (--surface-hover is translucent). */
-      background-image: linear-gradient(
-        var(--surface-hover),
-        var(--surface-hover)
-      );
+    .task-card[data-state="plain"]:hover {
+      border-color: var(--border-strong);
     }
   }
-  .task-card-done {
-    border-color: color-mix(in srgb, var(--status-done) 40%, transparent);
+  .task-card-title {
+    font-size: 1rem;
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+    color: var(--text-1);
+  }
+  .task-card-step {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+    margin-top: 6px;
+    font-size: 0.9375rem;
+    color: var(--text-1);
+  }
+  .task-card-step > svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    color: var(--accent-text);
+  }
+  .task-card-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin: -9px -8px -9px -4px;
+  }
+  /* Appears over the end of the title on hover, so it takes no room. */
+  .task-card-actions > .task-action-danger {
+    position: absolute;
+    top: 5px;
+    right: 48px;
+    background: var(--surface-card);
+  }
+  /* The row under a card that has something to say: a fact, and one way on. */
+  .task-extra {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0 -4px;
+    padding: 8px 0 0 40px;
+    border-top: 1px solid var(--border-default);
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .task-extra > button {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 6px;
+    margin-block: -6px;
+    border-radius: var(--radius-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--accent-text);
+    white-space: nowrap;
+  }
+  .task-extra svg {
+    width: 17px;
+    height: 17px;
+  }
+  .task-card[data-state="late"] {
+    border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  }
+  .task-card[data-state="moved"] {
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface-card));
+    border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  }
+  .task-card[data-state="rest"] {
+    background: var(--bg-base);
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--text-1) 28%, transparent);
+  }
+  .task-card[data-state="rest"] .task-card-title {
+    color: var(--text-2);
+  }
+  .task-card[data-state="run"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .task-card[data-state="done"] {
+    background: var(--bg-base);
+    cursor: default;
+  }
+  /* A board's four columns: the text gets the room. */
+  @container (max-width: 260px) {
+    .task-card {
+      column-gap: 10px;
+      padding: 12px 10px 12px 12px;
+    }
+    .task-extra {
+      flex-wrap: wrap;
+      padding-left: 0;
+    }
+    .task-card-actions .task-action-danger {
+      display: none !important;
+    }
   }
 
   .task-check {
     position: relative;
-    display: flex;
+    display: grid;
     flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    margin-top: 1px;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    margin-top: -2px;
     border-radius: 9999px;
-    border: 1.5px solid var(--check-ring, var(--border-strong));
+    border: 2px solid var(--check-ring, var(--border-strong));
     background: color-mix(
       in srgb,
-      var(--check-ring, transparent) 10%,
+      var(--check-ring, transparent) 9%,
       transparent
     );
+    color: var(--check-ring, var(--text-2));
     cursor: pointer;
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
       transform 120ms var(--ease-out);
   }
+  .task-check > svg:not(.enso) {
+    width: 15px;
+    height: 15px;
+  }
+  .task-card[data-state="rest"] .task-check {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--text-1) 7%, transparent);
+    color: var(--text-2);
+  }
+  /* The ring fills as the session goes. --ran moves a percent at a time. */
+  .task-card[data-state="run"] .task-check {
+    border: 0;
+    background: conic-gradient(
+      var(--accent) var(--ran, 0%),
+      color-mix(in srgb, var(--accent) 22%, var(--surface-card)) 0
+    );
+  }
+  .task-card[data-state="run"] .task-check::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: var(--surface-card);
+  }
   /* 44px touch target without growing the visual circle. */
   .task-check::after {
     content: "";
     position: absolute;
-    inset: -12px;
+    inset: -9px;
   }
   @media (hover: hover) {
     .task-check:hover {
@@ -1146,13 +1697,14 @@ h6 {
   }
   .task-check > .enso {
     position: absolute;
-    inset: -4px;
-    width: calc(100% + 8px);
-    height: calc(100% + 8px);
-    color: var(--status-done);
+    inset: -5px;
+    width: calc(100% + 10px);
+    height: calc(100% + 10px);
+    color: var(--text-1);
     --enso-dur: 300ms;
   }
   .task-check > .enso .enso-dot {
+    fill: var(--accent);
     animation-duration: 240ms;
   }
   .task-title-strike {
@@ -1241,87 +1793,598 @@ h6 {
     }
   }
 
-  /* --- Focus horizon -------------------------------------------------
-     The focus screen's sky, ink hills and sun. The sun's height is
-     --sun (0 set, 1 high), written by the timer once a second; the
-     transform eases between ticks. The sun keeps to the right (84%, 88% on
-     phones) and phones put the horizon lower, so neither crosses the
-     timer's controls at any width.
-     Markup: features/FocusHorizon.tsx */
-  .focus-horizon {
-    --horizon: 86%;
-    --sun-x: 88%;
-    --sun-d: clamp(44px, 10vmin, 96px);
+  /* === LANDSCAPE (components/ui/Landscape.tsx) ===
+     One place, two views of it. `home`: a band behind the greeting that runs
+     edge to edge and up under the phone's top bar. `timer`: the whole
+     screen, hills along the bottom. Colours are per sky, dark first. */
+  .land {
+    --land-top: #231c36;
+    --land-mid: #6b3a4e;
+    --land-low: #d9774f;
+    --land-haze: #8a4457;
+    --land-ink: #120c17;
+    --land-sun: #ffb07c;
     position: absolute;
-    inset: 0;
     overflow: hidden;
     pointer-events: none;
     contain: strict;
     background: linear-gradient(
-      to bottom,
-      var(--sky-top),
-      var(--sky-rose) var(--horizon),
-      transparent var(--horizon)
+      var(--land-top),
+      var(--land-mid) 55%,
+      var(--land-low) 96%
     );
   }
-  @media (min-width: 640px) {
-    .focus-horizon {
-      --horizon: 80%;
-      --sun-x: 84%;
+  .land[data-sky="morning"] {
+    --land-top: #2a2540;
+    --land-mid: #5d3d5c;
+    --land-low: #c9806a;
+    --land-haze: #7a4a62;
+  }
+  .land[data-sky="day"] {
+    --land-top: #1e2438;
+    --land-mid: #45405c;
+    --land-low: #b07a68;
+    --land-haze: #5f4c62;
+  }
+  .land[data-sky="night"] {
+    --land-top: #0b0e1c;
+    --land-mid: #171b31;
+    --land-low: #34304f;
+    --land-haze: #2f3155;
+    --land-ink: #07070d;
+    --land-sun: #f4e8d2;
+  }
+  :root[data-mode="light"] .land {
+    --land-top: #d9d3e2;
+    --land-mid: #f1dfd8;
+    --land-low: #fbd6b9;
+    --land-haze: #f3d2c0;
+    --land-ink: #3a2830;
+    --land-sun: #d4603a;
+  }
+  :root[data-mode="light"] .land[data-sky="day"] {
+    --land-top: #c9d8dc;
+    --land-mid: #e6ebe6;
+    --land-low: #f8efdf;
+    --land-haze: #dbe4dc;
+    --land-ink: #2b3a40;
+    --land-sun: #dc7d3c;
+  }
+  :root[data-mode="light"] .land[data-sky="evening"] {
+    --land-top: #cfc6de;
+    --land-mid: #efcfc8;
+    --land-low: #f8b995;
+    --land-haze: #ecbcae;
+    --land-ink: #45263a;
+    --land-sun: #cf5230;
+  }
+  :root[data-mode="light"] .land[data-sky="night"] {
+    --land-top: #bcc1da;
+    --land-mid: #d6d0e2;
+    --land-low: #eedbd8;
+    --land-haze: #cfcbe0;
+    --land-ink: #2c2f4a;
+    --land-sun: #fffaf0;
+  }
+
+  .land[data-place="home"] {
+    --land-pad: calc(
+      env(safe-area-inset-top, 0px) + var(--mobile-top-bar-h) + var(--space-2)
+    );
+    --hills: 170px;
+    z-index: -1;
+    top: calc(-1 * var(--land-pad));
+    left: 50%;
+    width: 100vw;
+    margin-left: -50vw;
+    height: calc(var(--land-pad) + 268px);
+  }
+  .land[data-place="timer"] {
+    --hills: 34vh;
+    inset: 0;
+  }
+  @media (min-width: 768px) {
+    .land[data-place="home"] {
+      --land-pad: var(--space-16);
+      --hills: 200px;
+      width: calc(100vw - var(--sidebar-w-collapsed));
+      margin-left: calc((100vw - var(--sidebar-w-collapsed)) / -2);
+      height: 350px;
     }
   }
-  /* The ember line where sky meets hills. */
-  .focus-horizon::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    top: var(--horizon);
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      var(--sky-horizon) 25%,
-      var(--sky-horizon) 75%,
-      transparent
-    );
+
+  .land-stars {
+    display: none;
   }
-  .focus-sun {
+  .land[data-sky="night"] .land-stars {
+    display: block;
     position: absolute;
-    left: var(--sun-x);
-    top: var(--horizon);
+    inset: 0;
+    width: 100%;
+    height: 240px;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    opacity: 0.5;
+  }
+  :root[data-mode="light"] .land .land-stars {
+    display: none;
+  }
+
+  .land-sun {
+    position: absolute;
+    border-radius: 50%;
+    background: var(--land-sun);
+  }
+  .land[data-place="home"] .land-sun {
+    --sun-d: 78px;
     width: var(--sun-d);
     height: var(--sun-d);
-    border-radius: 50%;
-    background: var(--accent);
-    opacity: 0.9;
-    /* --sun 0: centre half a sun plus 5vh below the horizon, hidden by
-       the hills; --sun 1: well clear above it. */
+    right: 26px;
+    bottom: 108px;
+    animation: land-rise-sun 1100ms var(--ease-out) backwards;
+  }
+  .land[data-place="home"][data-sky="day"] .land-sun {
+    bottom: 130px;
+  }
+  .land[data-place="home"][data-sky="night"] .land-sun {
+    --sun-d: 54px;
+    bottom: 162px;
+  }
+  @media (min-width: 768px) {
+    .land[data-place="home"] .land-sun {
+      --sun-d: 92px;
+      right: 20%;
+      bottom: 158px;
+    }
+    .land[data-place="home"][data-sky="day"] .land-sun,
+    .land[data-place="home"][data-sky="night"] .land-sun {
+      bottom: 214px;
+    }
+  }
+  /* The timer writes --sun once a second; the disc eases between ticks. */
+  .land[data-place="timer"] .land-sun {
+    /* Phones: small and far right, clear of the centred controls. */
+    --sun-d: 46px;
+    --lift: 1vh;
+    left: 89%;
+    bottom: calc(var(--hills) * 0.2);
+    width: var(--sun-d);
+    height: var(--sun-d);
     transform: translate(
       -50%,
-      calc(
-        -50% + var(--sun-d) * 0.5 + 5vh - var(--sun) *
-          (var(--sun-d) * 1.9 + 5vh)
-      )
+      calc(var(--sun-d) * 0.7 - var(--sun) * (var(--hills) * 0.8 + var(--lift)))
     );
     transition: transform 1s linear;
     will-change: transform;
   }
-  .focus-hills {
+  @media (min-width: 768px) {
+    .land[data-place="timer"] .land-sun {
+      --sun-d: clamp(56px, 11vmin, 104px);
+      --lift: 6vh;
+      left: 80%;
+    }
+  }
+
+  .land-birds {
+    position: absolute;
+    width: 52px;
+    left: 47%;
+    top: calc(var(--land-pad) + 62px);
+    fill: none;
+    stroke: var(--text-2);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    animation: land-birds 5s var(--ease-out) backwards;
+  }
+  .land[data-sky="night"] .land-birds {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .land-birds {
+      width: 60px;
+      top: 104px;
+      left: 54%;
+    }
+  }
+
+  .land-depth {
     position: absolute;
     inset-inline: 0;
     bottom: 0;
+    height: var(--hills);
+  }
+  /* At least 1000px wide, so a phone sees a few hills, not all of them
+     squeezed into spikes. */
+  .land-ridge {
+    position: absolute;
+    left: 50%;
+    width: max(100%, 1000px);
+    margin-left: calc(max(100%, 1000px) / -2);
+    height: 100%;
+    animation: land-rise 900ms var(--ease-out) backwards;
+  }
+  .land-ridge > svg {
+    display: block;
     width: 100%;
-    height: calc(100% - var(--horizon));
+    height: 100%;
+    overflow: visible;
   }
-  /* Opaque mixes, so the back hill hides the sun as it sets. */
-  .focus-hill-back {
-    fill: color-mix(in srgb, var(--text-1) 3%, var(--bg-base));
+  /* Ground under the ridge, seen only while it is still on its way. */
+  .land-ridge::after {
+    content: "";
+    position: absolute;
+    top: calc(100% - 1px);
+    inset-inline: 0;
+    height: 36vh;
+    background: color-mix(in srgb, var(--bg-base) 88%, var(--land-haze));
   }
-  .focus-hill-mid {
-    fill: color-mix(in srgb, var(--text-1) 5%, var(--bg-base));
+  .land-ridge-top {
+    stop-color: color-mix(
+      in srgb,
+      var(--land-ink) var(--mix, 13%),
+      var(--land-haze)
+    );
   }
-  .focus-hill-front {
-    fill: color-mix(in srgb, var(--text-1) 7.5%, var(--bg-base));
+  .land-ridge-foot {
+    stop-color: color-mix(in srgb, var(--bg-base) 88%, var(--land-haze));
+  }
+  .land-depth[data-depth="1"] {
+    --mix: 26%;
+  }
+  .land-depth[data-depth="2"] {
+    --mix: 42%;
+  }
+  .land-depth[data-depth="1"] .land-ridge {
+    animation-delay: 40ms;
+  }
+  .land-depth[data-depth="2"] .land-ridge {
+    animation-delay: 80ms;
+  }
+  /* The timer's hills come down from where Home's were. */
+  .land[data-place="timer"] .land-ridge {
+    animation-name: land-settle;
+    animation-duration: 800ms;
+    animation-timing-function: var(--ease-in-out);
+  }
+  .land-ground {
+    position: absolute;
+    inset: auto 0 0;
+    height: 72px;
+    background: linear-gradient(transparent, var(--bg-base));
+  }
+  .land[data-place="timer"] .land-ground {
+    height: 40px;
+  }
+
+  /* Depth as the page scrolls, run by the compositor: no scroll listener.
+     Browsers without scroll timelines show the hills still. */
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      :root:not(.reduce-motion) .land[data-place="home"] .land-depth {
+        animation: land-depth linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 400px;
+      }
+      .land-depth[data-depth="0"] {
+        --drift: 70px;
+      }
+      .land-depth[data-depth="1"] {
+        --drift: 40px;
+      }
+      .land-depth[data-depth="2"] {
+        --drift: 0px;
+      }
+    }
+  }
+  @keyframes land-depth {
+    to {
+      transform: translateY(var(--drift));
+    }
+  }
+  @keyframes land-rise {
+    from {
+      transform: translateY(44px);
+    }
+  }
+  @keyframes land-settle {
+    from {
+      transform: translateY(-34vh);
+    }
+  }
+  @keyframes land-rise-sun {
+    from {
+      transform: translateY(70px);
+    }
+  }
+  @keyframes land-birds {
+    from {
+      transform: translate(-120px, 34px);
+      opacity: 0;
+    }
+    30% {
+      opacity: 1;
+    }
+  }
+
+  /* --- Do: the mountain and the path up it (ui/DoLand.tsx) ---------
+     Drawn at real size and centred, one drawing per screen class.
+     --walk (ui/DoTrail.tsx) is how far up the path today has come. */
+  .land[data-place="do"] {
+    --land-pad: calc(
+      env(safe-area-inset-top, 0px) + var(--mobile-top-bar-h) + var(--space-2)
+    );
+    z-index: -1;
+    position: absolute;
+    top: calc(-1 * var(--land-pad));
+    left: 50%;
+    width: 100vw;
+    margin-left: -50vw;
+    height: calc(env(safe-area-inset-top, 0px) + 286px);
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .do-mountain {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    translate: -50% 0;
+  }
+  .land[data-place="do"] :is(.land-depth, .land-ridge) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+  .do-mountain[data-size="wide"] {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .land[data-place="do"] {
+      --land-pad: var(--space-16);
+      width: calc(100vw - var(--sidebar-w-collapsed));
+      margin-left: calc((100vw - var(--sidebar-w-collapsed)) / -2);
+      height: 300px;
+    }
+    .do-mountain[data-size="wide"] {
+      display: block;
+    }
+    .do-mountain[data-size="phone"] {
+      display: none;
+    }
+  }
+  .land[data-place="do"] .land-sun {
+    --sun-d: 56px;
+    width: var(--sun-d);
+    height: var(--sun-d);
+    left: calc(var(--summit-x) + 16px);
+    top: calc(var(--summit-y) + 6px);
+    animation: land-rise-sun 1100ms var(--ease-out) backwards;
+  }
+  .do-mountain[data-size="wide"] .land-sun {
+    --sun-d: 78px;
+    left: calc(var(--summit-x) + 65px);
+    top: calc(var(--summit-y) + 2px);
+  }
+  .do-trail {
+    fill: none;
+    stroke: var(--text-1);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .do-trail-walked {
+    --gone: clamp(0, (var(--walk, 0) - var(--from)) / var(--span), 1);
+    stroke: var(--land-sun);
+    stroke-dasharray: 1 2;
+    /* A hair past the end when nothing is walked, or its cap would show. */
+    stroke-dashoffset: calc(1.02 - 1.02 * var(--gone));
+  }
+  .do-flag {
+    position: absolute;
+    left: var(--summit-x);
+    top: calc(var(--summit-y) - 36px);
+    fill: var(--text-1);
+    transform-origin: left center;
+  }
+  .do-page:has(style[data-all-done]) .do-flag {
+    fill: var(--land-sun);
+    animation: do-flag 3.2s var(--ease-in-out) 3;
+  }
+  .do-page:has(style[data-all-done]) .do-marker {
+    display: none;
+  }
+  /* Finishing a task slides the marker up to the next point. */
+  .do-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-base);
+    background: var(--land-sun);
+    translate: 0 -2px;
+    offset-distance: calc(var(--walk, 0) * 100%);
+    offset-rotate: 0deg;
+    transition: offset-distance 700ms var(--ease-in-out);
+    /* Waits for the hills to finish rising. */
+    animation: do-marker 300ms var(--ease-out) 800ms backwards;
+  }
+  /* Anything moving while a phone is still loading the page is drawn between
+     its scripts and holds them up (about 150ms of blocking on Home and on Do).
+     There the hills are simply in place, and Do's flag waves once the day is
+     done. The timer opens later, so it keeps its movement. */
+  @media (max-width: 767px) {
+    .land:is([data-place="home"], [data-place="do"])
+      :is(.land-ridge, .land-sun, .land-birds, .do-marker) {
+      animation: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .do-flag {
+      animation: do-flag 3.2s var(--ease-in-out) 1200ms 3;
+    }
+  }
+  @keyframes do-marker {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes do-flag {
+    50% {
+      transform: scaleX(0.82) skewY(5deg);
+    }
+  }
+  .do-count {
+    min-height: 160px;
+    padding-top: 8px;
+  }
+  .do-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .do-columns {
+    display: grid;
+    gap: 32px;
+    align-items: start;
+  }
+  @media (min-width: 768px) {
+    .do-count {
+      min-height: 168px;
+    }
+    .do-columns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px 40px;
+    }
+    .do-columns-single {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (min-width: 1280px) {
+    .do-columns-board {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px;
+    }
+  }
+
+  /* --- Home on the landscape -------------------------------------- */
+  .home-title {
+    font-size: clamp(2.375rem, 1.6rem + 3vw, 3.5rem);
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .home-focus {
+    font-size: clamp(2rem, 1.5rem + 1.9vw, 2.875rem);
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  /* A week day: the ghost of the brush circle, and as much of it painted
+     as that day held (--enso-p). */
+  .week-ring {
+    fill: currentColor;
+    overflow: visible;
+  }
+  .week-ring-ghost {
+    opacity: 0.14;
+  }
+  .week-ring-ink,
+  .focus-ink {
+    -webkit-mask-image: conic-gradient(
+      from 41deg,
+      #000 calc(var(--enso-p) - 12deg),
+      transparent var(--enso-p)
+    );
+    mask-image: conic-gradient(
+      from 41deg,
+      #000 calc(var(--enso-p) - 12deg),
+      transparent var(--enso-p)
+    );
+  }
+
+  /* --- Focus timer --------------------------------------------------
+     The session is one brush circle. --enso-p moves once a second with no
+     transition: a 1s ease would repaint the masked circle every frame for
+     25 minutes to show a change too slow to see. */
+  /* Arrives once the page underneath has dropped away, so the two never
+     read on top of each other. */
+  .focus-content {
+    animation: focus-content 360ms var(--ease-out) 200ms backwards;
+  }
+  @keyframes focus-content {
+    from {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+  }
+  .focus-ring {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: clamp(190px, min(74vw, 38vh), 320px);
+    aspect-ratio: 1;
+  }
+  .focus-ring > .enso {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .focus-ghost {
+    opacity: 0.1;
+  }
+  .focus-digits {
+    font-size: clamp(2.75rem, min(17vw, 9vh), 4.5rem);
+    font-weight: 300;
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  /* The start of a session: three slow breaths, then still. */
+  .focus-breath {
+    animation: focus-breath 5s var(--ease-in-out) 3;
+  }
+  @keyframes focus-breath {
+    50% {
+      transform: scale(1.025);
+    }
+  }
+  /* The sun lands and the ring answers once. */
+  .focus-ripple {
+    position: absolute;
+    inset: 26%;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    opacity: 0;
+    animation: focus-ripple 1400ms var(--ease-out) 880ms;
+  }
+  @keyframes focus-ripple {
+    from {
+      transform: scale(0.4);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(1.5);
+      opacity: 0;
+    }
+  }
+
+  :root.reduce-motion :is(.land, .focus-ring) *,
+  :root.reduce-motion :is(.focus-breath, .focus-content) {
+    animation: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.land, .focus-ring) *,
+    .focus-breath,
+    .focus-content {
+      animation: none;
+    }
   }
 
   /* --- Empty-state mark --------------------------------------------
@@ -1353,33 +2416,91 @@ h6 {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: 12px;
-    row-gap: 4px;
-    font-size: var(--text-meta);
-    line-height: 16px;
-    color: var(--text-3);
+    gap: 6px 11px;
+    margin-top: 7px;
+    font-size: 0.875rem;
+    line-height: 20px;
+    color: var(--text-2);
+  }
+  /* Below a first step it's clear of the buttons and can use the full row. */
+  .task-card:is([data-state="plain"], [data-state="late"])
+    .task-card-step
+    ~ .task-meta {
+    margin-right: -32px;
   }
   .task-meta > span:not(.sr-only) {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     white-space: nowrap;
   }
-  .task-meta-category {
-    text-transform: capitalize;
+  .task-meta > span > svg {
+    width: 15px;
+    height: 15px;
+  }
+  /* A small coloured label: a category, or a date that needs noticing. */
+  .label-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding-inline: 9px;
+    border-radius: 12px;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    color: var(--k);
+    background: color-mix(in srgb, var(--k) 13%, var(--surface-card));
+  }
+  .label-chip > i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--k);
+  }
+  .step-marks {
+    display: inline-flex;
+    gap: 3px;
+    margin-right: 3px;
+  }
+  .step-marks > i {
+    width: 15px;
+    height: 5px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--text-1) 18%, var(--surface-card));
+  }
+  .step-marks > i[data-done] {
+    background: var(--ok);
+  }
+  .count-pill {
+    padding: 2px 9px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--text-1) 6%, transparent);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
   }
 
   .task-action {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-md);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
     color: var(--text-3);
     transition:
       background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  .task-action:active {
+    transform: scale(0.94);
+  }
+  .task-action-play {
+    color: var(--accent-text);
   }
   @media (hover: hover) {
     .task-action-play:hover {
@@ -1468,11 +2589,13 @@ h6 {
     padding-block: var(--space-2);
     transition:
       width var(--dur-slow) var(--ease-out),
+      border-radius var(--dur-slow) var(--ease-out),
       box-shadow var(--dur-slow) var(--ease-out);
     overflow: hidden;
   }
   .sidebar[data-expanded="true"] {
     width: var(--sidebar-w-expanded);
+    border-radius: 0 26px 26px 0;
     box-shadow: var(--shadow-dropdown);
   }
 
@@ -1485,6 +2608,16 @@ h6 {
     margin-bottom: var(--space-2);
     color: var(--text-1);
     flex-shrink: 0;
+  }
+
+  /* The name beside the mark, in the same face as the page titles. */
+  .wordmark {
+    font-family: var(--font-heading);
+    font-size: 1.5rem;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    color: var(--text-1);
   }
 
   .sidebar-scroll {
@@ -1530,10 +2663,8 @@ h6 {
     height: 28px;
     margin: var(--space-2) var(--space-3) 2px;
     padding-inline: var(--space-3);
-    font-size: var(--text-caption);
-    font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-wider);
-    text-transform: uppercase;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
     color: var(--text-3);
     position: relative;
   }
@@ -1569,9 +2700,9 @@ h6 {
     width: calc(100% - var(--space-3) * 2);
     min-height: 44px;
     margin-inline: var(--space-3);
-    padding-right: var(--space-3);
-    border-radius: var(--radius-md);
-    color: var(--text-3);
+    padding-right: var(--space-4);
+    border-radius: 24px;
+    color: var(--text-2);
     text-align: left;
     transition:
       color var(--dur-fast) var(--ease-out),
@@ -1625,17 +2756,17 @@ h6 {
     position: absolute;
     inset: 0;
     z-index: -1;
-    border-radius: var(--radius-md);
+    border-radius: 24px;
     background: var(--accent-dim);
   }
 
   /* Quick Capture: the one filled control in the rail. The whole row is an
-     ember pill — a square tile when collapsed, a full-width button with its
+     ember pill — a disc when collapsed, a full-width button with its
      "C" shortcut when expanded. Flat fill, no glow: hover only
      brightens the ember. */
   .sidebar-capture {
     margin-bottom: var(--space-3);
-    min-height: 46px;
+    min-height: 48px;
     background: var(--accent);
     color: var(--text-on-accent);
     transition:
@@ -1669,7 +2800,7 @@ h6 {
     min-width: 20px;
     height: 20px;
     padding: 0 5px;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-full);
     background: rgb(255 255 255 / 0.18);
     color: var(--text-on-accent);
     font-family: var(--font-sans);
@@ -1706,6 +2837,10 @@ h6 {
     top: 14px;
   }
 
+  /* Drawn, not written: the row's own label is its accessible name. */
+  .sidebar-shortcut[data-key]::before {
+    content: attr(data-key);
+  }
   .sidebar-shortcut {
     margin-left: auto;
     color: var(--text-3);
@@ -1732,7 +2867,7 @@ h6 {
   @media (hover: hover) {
     .sidebar-account:hover {
       background: var(--surface-hover);
-      border-radius: var(--radius-md);
+      border-radius: 24px;
     }
   }
 
@@ -1855,47 +2990,81 @@ h6 {
      SegmentedControl's job). State lives in aria-pressed so the look and
      the accessibility tree can't disagree. */
   .chip {
+    --chip-bg: color-mix(in srgb, var(--text-1) 6%, var(--bg-base));
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 36px;
-    padding-inline: 14px;
-    border-radius: var(--radius-full);
-    border: 1px solid var(--border-default);
-    /* Page-coloured and opaque, so the background glow stays behind it. */
-    background-color: var(--bg-base);
-    color: var(--text-3);
-    font-size: var(--text-ui);
-    font-weight: var(--weight-medium);
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    padding-inline: 15px;
+    border-radius: 22px;
+    background-color: var(--chip-bg);
+    color: var(--text-1);
+    font-size: 0.875rem;
     white-space: nowrap;
     transition:
       color var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-out);
   }
   .chip:active {
-    transform: scale(0.97);
+    transform: scale(0.96);
   }
   @media (hover: hover) {
     .chip:hover {
-      color: var(--text-1);
-      background:
-        linear-gradient(var(--surface-hover), var(--surface-hover)),
-        var(--bg-base);
+      background-color: color-mix(in srgb, var(--text-1) 6%, var(--chip-bg));
     }
   }
-  .chip[aria-pressed="true"] {
-    color: var(--text-1);
-    background:
-      linear-gradient(var(--accent-dim), var(--accent-dim)), var(--bg-base);
-    border-color: var(--accent-border);
+  .chip:is([aria-pressed="true"], [aria-checked="true"]) {
+    background-color: var(--text-1);
+    color: var(--bg-base);
+    font-weight: var(--weight-semibold);
+  }
+  /* In its own colour (--k): a category, a priority. */
+  .chip-k {
+    --chip-bg: color-mix(in srgb, var(--k) 11%, var(--surface-card));
+    color: var(--k);
+    font-weight: var(--weight-medium);
+  }
+  .chip-k:is([aria-pressed="true"], [aria-checked="true"]) {
+    background-color: var(--k);
+    color: var(--surface-card);
+  }
+  /* Beside a primary button: words only until it's on. */
+  .chip-quiet {
+    --chip-bg: transparent;
+    color: var(--text-2);
   }
 
   .chip-sm {
-    min-height: 32px;
-    padding-inline: 12px;
-    font-size: var(--text-meta);
+    min-height: 36px;
+    padding-inline: 13px;
+  }
+
+  /* View tabs: serif words, a brush line under the chosen one
+     (SegmentedControl look="tabs"). */
+  .view-tabs {
+    display: flex;
+    gap: 20px;
+  }
+  .view-tab {
+    height: 44px;
+    font-size: 1.25rem;
+    color: var(--text-2);
+    border-radius: var(--radius-sm);
+  }
+  .view-tab[aria-checked="true"] {
+    color: var(--text-1);
+  }
+  .view-tab-line {
+    position: absolute;
+    left: -2px;
+    right: -3px;
+    bottom: 5px;
+    height: 4px;
+    border-radius: 60% 40% 50% 20% / 90% 60% 40% 30%;
+    background: var(--accent);
+    rotate: -0.6deg;
   }
 
   /* Form field label: sentence case and quiet. The uppercase .text-label
@@ -2125,9 +3294,8 @@ h6 {
     flex-shrink: 0;
   }
   .nav-shell-section {
-    font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-wider);
-    text-transform: uppercase;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
   }
 }
 
@@ -2386,7 +3554,7 @@ h6 {
 
 @media (max-width: 767px) {
   .input,
-  textarea,
+  textarea:not(.capture-line > textarea),
   select {
     font-size: max(16px, var(--text-md, 16px));
   }
@@ -2450,13 +3618,16 @@ body {
 }
 
 /* DS-13: Density Mode Overrides */
-html[data-density="compact"] .task-card-wrapper .glass-card,
 html[data-density="compact"] .thread-row-wrapper .glass-card {
   padding: 0.75rem !important;
 }
 
-html[data-density="compact"] .task-card-wrapper p.text-body-lg {
-  font-size: 0.85rem !important;
+html[data-density="compact"] .task-card {
+  padding-block: 10px;
+}
+
+html[data-density="compact"] .task-card-title {
+  font-size: 0.875rem;
 }
 
 html[data-density="compact"] .thread-row-wrapper p.text-sm {

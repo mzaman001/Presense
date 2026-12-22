@@ -172,7 +172,7 @@ describe("Phase 3 - Integration Test Suite", () => {
         target: { value: "pay" },
       });
 
-      fireEvent.click(await screen.findByText("Pay rent"));
+      fireEvent.click(await screen.findByRole("button", { name: /Pay rent/ }));
       expect(push).toHaveBeenCalledWith("/do?task=t-active");
 
       expect(queries.items.in).toHaveBeenCalledWith("status", [
@@ -203,7 +203,9 @@ describe("Phase 3 - Integration Test Suite", () => {
       });
 
       expect(await screen.findByText("Garden plans")).toBeInTheDocument();
-      expect(screen.getByText(/· tomato cages/)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Garden plans.*tomato cages/ }),
+      ).toBeInTheDocument();
       fireEvent.click(screen.getByText("Garden plans"));
       expect(push).toHaveBeenCalledWith("/think/g1");
     });
@@ -258,7 +260,9 @@ describe("Phase 3 - Integration Test Suite", () => {
           });
         });
 
-        expect(screen.queryByText("Old result")).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole("button", { name: /Old result/ }),
+        ).not.toBeInTheDocument();
         expect(screen.getByText("Search your brain")).toBeInTheDocument();
         expect(screen.queryByText("No results")).not.toBeInTheDocument();
         expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -288,12 +292,18 @@ describe("Phase 3 - Integration Test Suite", () => {
         ),
       );
       fireEvent.change(input, { target: { value: "new" } });
-      expect(await screen.findByText("New result")).toBeInTheDocument();
+      expect(
+        await screen.findByRole("button", { name: /New result/ }),
+      ).toBeInTheDocument();
       await act(async () => {
         resolveOld({ data: [{ id: "old", title: "Old result" }], error: null });
       });
-      expect(screen.queryByText("Old result")).not.toBeInTheDocument();
-      expect(screen.getByText("New result")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Old result/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /New result/ }),
+      ).toBeInTheDocument();
     });
 
     it("hides previous results during debounce and keeps keyboard selection safe", async () => {
@@ -312,7 +322,7 @@ describe("Phase 3 - Integration Test Suite", () => {
       const input = screen.getByPlaceholderText(/search everything/i);
       fireEvent.change(input, { target: { value: "thread" } });
       fireEvent.keyDown(input, { key: "ArrowDown" });
-      await screen.findByText("First thread");
+      await screen.findByRole("button", { name: /First thread/ });
       fireEvent.keyDown(input, { key: "ArrowDown" });
       mockSupabase.from.mockImplementation((table) =>
         mockSupabaseQuery(
@@ -320,13 +330,17 @@ describe("Phase 3 - Integration Test Suite", () => {
         ),
       );
       fireEvent.change(input, { target: { value: "new" } });
-      expect(screen.queryByText("First thread")).not.toBeInTheDocument();
-      expect(screen.queryByText("Second thread")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /First thread/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /Second thread/ }),
+      ).not.toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent(/searching/i);
       fireEvent.keyDown(input, { key: "ArrowDown" });
       fireEvent.keyDown(input, { key: "Enter" });
       expect(push).not.toHaveBeenCalled();
-      await screen.findByText("New thread");
+      await screen.findByRole("button", { name: /New thread/ });
       fireEvent.keyDown(input, { key: "Enter" });
       expect(push).toHaveBeenCalledWith("/think/new");
     });

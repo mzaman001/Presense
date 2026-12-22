@@ -242,7 +242,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
         />,
         { wrapper },
       );
-      const save = screen.getByRole("button", { name: "Save changes" });
+      const save = screen.getByRole("button", { name: "Save" });
       await waitFor(() => expect(save).toBeEnabled());
       // Save sits in the pinned footer, tied to the form by its `form` attribute.
       const form = (save as HTMLButtonElement).form!;
@@ -256,14 +256,14 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
         action === "toggle subtask"
           ? row.getByRole("checkbox")
           : action === "remove subtask"
-            ? row.getByRole("button", { name: /remove subtask/i })
+            ? row.getByRole("button", { name: /remove step/i })
             : screen.getByRole("button", {
                 name:
                   action === "add subtask"
-                    ? /add subtask/i
+                    ? /add a step/i
                     : action === "add category"
-                      ? /^new$/i
-                      : "Repeat",
+                      ? "New category"
+                      : /^Repeat/,
               });
 
       await act(async () => {
@@ -277,7 +277,9 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
       expect(onClose).not.toHaveBeenCalled();
       expect(button).toHaveAttribute("type", "button");
       if (action === "add subtask") {
-        expect(screen.getAllByPlaceholderText("Subtask")).toHaveLength(2);
+        expect(screen.getAllByPlaceholderText("What's the step?")).toHaveLength(
+          2,
+        );
       } else if (action === "toggle subtask") {
         expect(subtask).toHaveClass("line-through");
       } else if (action === "remove subtask") {
@@ -286,7 +288,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
         ).not.toBeInTheDocument();
       } else if (action === "add category") {
         expect(
-          screen.getByPlaceholderText("Type & enter..."),
+          screen.getByRole("textbox", { name: "New category name" }),
         ).toBeInTheDocument();
       } else {
         expect(
@@ -306,13 +308,12 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
     it("uses explicit non-submit types for scheduling options", async () => {
       render(<TaskAddPanel isOpen={true} onClose={vi.fn()} />, { wrapper });
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Due date" }));
-        fireEvent.click(screen.getByRole("button", { name: "Repeat" }));
+        fireEvent.click(screen.getByRole("button", { name: "Pick a day" }));
+        fireEvent.click(screen.getByRole("button", { name: /^Repeat/ }));
       });
       for (const name of [
         "Today",
         "Tomorrow",
-        "This weekend",
         "Next week",
         "No date",
         "Does not repeat",
@@ -354,10 +355,9 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
 
       await waitFor(
         () =>
-          expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute(
-            "aria-pressed",
-            "true",
-          ),
+          expect(
+            screen.getByRole("button", { name: /^Repeat\s*Daily$/ }),
+          ).toBeInTheDocument(),
         // The date parser is lazy-loaded; the first parse can take a while.
         { timeout: 5000 },
       );
@@ -465,7 +465,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
         { wrapper },
       );
       expect(screen.getByText("Time spent")).toBeInTheDocument();
-      expect(screen.getByText("1h 20m focused")).toBeInTheDocument();
+      expect(screen.getByText("1h 20m")).toBeInTheDocument();
     });
 
     it("links task validation to the generated input error ID and keeps invalid submit disabled", async () => {
@@ -1169,7 +1169,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
 
     it("prompts when a subtask (non-RHF field) is edited then the sheet is closed", () => {
       const { onClose } = renderTaskPanel();
-      fireEvent.click(screen.getByText(/add subtask/i));
+      fireEvent.click(screen.getByText(/add a step/i));
       fireEvent.click(screen.getByLabelText("Close"));
 
       expect(screen.getByText("Discard changes?")).toBeInTheDocument();
@@ -1209,7 +1209,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
 
     it("keeps the sheet open when the discard prompt is cancelled", () => {
       const { onClose } = renderTaskPanel();
-      fireEvent.click(screen.getByText(/add subtask/i));
+      fireEvent.click(screen.getByText(/add a step/i));
       fireEvent.click(screen.getByLabelText("Close"));
       fireEvent.click(
         within(
@@ -1223,7 +1223,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
 
     it("discards and closes when the prompt is confirmed", () => {
       const { onClose } = renderTaskPanel();
-      fireEvent.click(screen.getByText(/add subtask/i));
+      fireEvent.click(screen.getByText(/add a step/i));
       fireEvent.click(screen.getByLabelText("Close"));
       fireEvent.click(screen.getByText("Discard"));
 

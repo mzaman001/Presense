@@ -61,8 +61,8 @@ describe("Stuck-task help", () => {
       "It's unclear",
       "It's boring",
       "I'm dreading it",
-      "I don't really want to",
-      "I'm waiting on something",
+      "I don't want to",
+      "I'm waiting",
     ]) {
       expect(
         screen.getByRole("button", { name: new RegExp(reason) }),
@@ -72,13 +72,18 @@ describe("Stuck-task help", () => {
     expect(
       screen.getByRole("button", { name: "Keep as is" }),
     ).toBeInTheDocument();
-    // Never counts or shames.
-    expect(screen.queryByText(/3 times|times/)).not.toBeInTheDocument();
+    // Says how often it moved, as something about the task.
+    expect(
+      screen.getByText(/has moved .* about the task, not about you\./),
+    ).toBeInTheDocument();
+    // Nothing happens until a reason is picked.
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
   it("too big: saves up to three steps, the first as the first step", async () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: /It's too big/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Break it down" }));
     fireEvent.change(screen.getByLabelText("Step 1"), {
       target: { value: "Find the old passport" },
     });
@@ -106,6 +111,7 @@ describe("Stuck-task help", () => {
   it("unclear: records what done looks like above the existing notes", async () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: /It's unclear/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Describe done" }));
     fireEvent.change(screen.getByLabelText("What does done look like?"), {
       target: { value: "New passport posted" },
     });
@@ -119,6 +125,7 @@ describe("Stuck-task help", () => {
   it("dreading it: sets a rough first step and opens a 2-minute timer", async () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: /I'm dreading it/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Start rough" }));
     fireEvent.click(screen.getByRole("button", { name: /Start 2 minutes/ }));
     await waitFor(() =>
       expect(useAppStore.getState().activeTimer).toMatchObject({
@@ -129,11 +136,22 @@ describe("Stuck-task help", () => {
     );
   });
 
+  it("boring: starts five minutes straight from the list", async () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /It's boring/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Start 5 min" }));
+    await waitFor(() =>
+      expect(useAppStore.getState().activeTimer).toMatchObject({
+        taskId: "t1",
+        minutes: 5,
+      }),
+    );
+  });
+
   it("waiting on something: parks it until 9am on the follow-up day", async () => {
     open();
-    fireEvent.click(
-      screen.getByRole("button", { name: /I'm waiting on something/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /I'm waiting/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Park it" }));
     fireEvent.change(screen.getByLabelText("Bring it back on"), {
       target: { value: "2099-05-06" },
     });

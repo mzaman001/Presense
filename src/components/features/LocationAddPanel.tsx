@@ -163,7 +163,7 @@ export function LocationAddPanel({
         onClose={handleClose}
         title={itemToEdit ? "Edit place" : "Remember where"}
         footer={
-          <div className="flex items-center gap-2">
+          <>
             {itemToEdit && (
               <Button
                 type="button"
@@ -171,16 +171,17 @@ export function LocationAddPanel({
                 size="icon"
                 aria-label="Delete this place"
                 onClick={() => setDeleteConfirm(true)}
-                className="text-[var(--text-3)] hover:bg-[var(--status-danger-dim)] hover:text-[var(--status-danger)]"
+                className="-ml-2.5 !size-11 !rounded-full text-[var(--text-2)] hover:bg-[var(--status-danger-dim)] hover:text-[var(--status-danger)] md:-ml-4"
               >
-                <Trash2 aria-hidden="true" className="size-[18px]" />
+                <Trash2 aria-hidden="true" className="size-5" />
               </Button>
             )}
             <Button
               type="button"
               variant="ghost"
+              size="panel"
               onClick={handleClose}
-              className="ml-auto"
+              className={itemToEdit ? undefined : "-ml-2.5 md:-ml-4"}
             >
               Cancel
             </Button>
@@ -188,24 +189,23 @@ export function LocationAddPanel({
               type="submit"
               form="location-form"
               variant="primary"
+              size="panel"
               disabled={isSubmitting || !isValid}
-              className="min-w-28"
+              className="min-w-24 !px-6"
             >
               {isSubmitting ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              ) : itemToEdit ? (
-                "Save changes"
               ) : (
                 "Save"
               )}
             </Button>
-          </div>
+          </>
         }
       >
         <form
           id="location-form"
           onSubmit={handleSubmit(onSubmit)}
-          className="space-y-5 pt-1"
+          className="panel-groups"
         >
           {errorMsg && (
             <div

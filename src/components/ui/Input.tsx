@@ -38,10 +38,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className={cn("w-full", props.hidden && "hidden")}>
         {label && (
-          <label
-            htmlFor={id}
-            className="text-label mb-2 block text-[var(--text-3)]"
-          >
+          <label htmlFor={id} className="field-label">
             {label}
           </label>
         )}
