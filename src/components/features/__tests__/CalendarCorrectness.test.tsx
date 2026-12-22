@@ -49,7 +49,8 @@ function Calendar(props: Partial<React.ComponentProps<typeof CalendarView>>) {
 }
 const monthShown = (name: string) =>
   screen.getByRole("button", {
-    name: new RegExp(`Calendar day .*${name} 15, `),
+    name: (label) =>
+      label.startsWith("Calendar day ") && label.includes(`${name} 15, `),
   });
 
 function renderMonth(tasks = [task]) {
