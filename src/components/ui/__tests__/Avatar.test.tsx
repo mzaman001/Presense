@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { Avatar } from "@/components/ui/Avatar";
+import { Avatar, chosenAvatarColor } from "@/components/ui/Avatar";
 
 /**
  * Contrast is checked against real backgrounds, not asserted by trusting a
@@ -27,7 +27,7 @@ function contrastRatio(hex1: string, hex2: string): number {
 }
 
 const BACKGROUNDS_IN_USE = [
-  "#E5B41E", // Avatar.tsx's own default
+  "#E5B41E", // the database default, before the accent replaced it
   "#F472B6", // Settings > Avatar Color presets
   "#4ADE80",
   "#3B82F6",
@@ -76,5 +76,19 @@ describe("Avatar", () => {
       screen.getByRole("img", { name: "Grace Hopper's avatar" }),
     ).toBeInTheDocument();
     expect(screen.getByText("GH")).toBeInTheDocument();
+  });
+});
+
+describe("avatar colour", () => {
+  test("the untouched database default counts as no choice", () => {
+    expect(chosenAvatarColor("#E5B41E")).toBeUndefined();
+    expect(chosenAvatarColor(null)).toBeUndefined();
+    expect(chosenAvatarColor("#3B82F6")).toBe("#3B82F6");
+  });
+  test("without a colour it follows the theme's accent", () => {
+    render(<Avatar name="Robin" />);
+    expect(screen.getByRole("img").getAttribute("style")).toContain(
+      "var(--accent)",
+    );
   });
 });

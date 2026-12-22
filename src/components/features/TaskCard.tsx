@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { cn, formatRRule } from "@/lib/utils";
+import { SWIPE_DISTANCE, swipeDirection } from "@/lib/swipe";
 import { formatMinutes } from "@/lib/format-minutes";
 import { formatReminderTime, upcomingReminder } from "@/lib/reminder-times";
 import { resolveCategoryColor } from "@/lib/constants";
@@ -58,8 +59,8 @@ function formatDeadline(d: string | null, clock: ListClock) {
   return formatShortDate(date, clock.timeZone);
 }
 
-const SWIPE_DELETE_THRESHOLD = -80;
-const SWIPE_COMPLETE_THRESHOLD = 80;
+const SWIPE_DELETE_THRESHOLD = -SWIPE_DISTANCE;
+const SWIPE_COMPLETE_THRESHOLD = SWIPE_DISTANCE;
 
 export const TaskCard = React.memo(
   ({
@@ -189,7 +190,8 @@ export const TaskCard = React.memo(
     /* @todo: Untyped usage justified per TOOL-01 */
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const handleDragEnd = async (_: any, info: any) => {
-      if (info.offset.x < SWIPE_DELETE_THRESHOLD) {
+      const swipe = swipeDirection(info.offset.x, info.velocity.x);
+      if (swipe === "left") {
         haptics.heavy();
 
         // Animate out card locally
@@ -197,7 +199,7 @@ export const TaskCard = React.memo(
         setDeleted(true);
 
         await handleTaskDelete();
-      } else if (info.offset.x > SWIPE_COMPLETE_THRESHOLD && !isCompleting) {
+      } else if (swipe === "right" && !isCompleting) {
         /* BUG-44 follow-up: the swipe-to-complete reveal layer above was
            purely cosmetic — releasing past SWIPE_COMPLETE_THRESHOLD never
            called completeTask, so the gesture did nothing and no haptic
