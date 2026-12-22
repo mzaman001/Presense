@@ -1,4 +1,3 @@
-import { AmbientBackground } from "@/components/layout/AmbientBackground";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -13,10 +12,5 @@ export default function OnboardingLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return (
-    <>
-      <AmbientBackground />
-      {children}
-    </>
-  );
+  return children;
 }

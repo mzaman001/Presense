@@ -9,5 +9,7 @@ export default function DoError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  return <AppErrorFallback error={error} reset={reset} sectionName="the Do space" />;
+  return (
+    <AppErrorFallback error={error} reset={reset} sectionName="the Do space" />
+  );
 }

@@ -81,6 +81,10 @@ function openDrawer(withTimer = false) {
   return { ...view, trigger };
 }
 
+// The account row reads out who's signed in first.
+const buttonName = (name: string) =>
+  name === "Account settings" ? /^Alex .*Account settings$/ : name;
+
 describe("MobileDrawer", () => {
   it("opens a named dialog with the complete navigation and a current destination", () => {
     openDrawer();
@@ -102,7 +106,9 @@ describe("MobileDrawer", () => {
       "Settings",
       "Account settings",
     ]) {
-      expect(screen.getByRole("button", { name })).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: buttonName(name) }),
+      ).toBeVisible();
     }
     expect(
       screen.getByRole("button", { name: "Close navigation menu" }),
@@ -126,7 +132,7 @@ describe("MobileDrawer", () => {
     expect(screen.getByRole("dialog")).toContainElement(
       document.activeElement as HTMLElement,
     );
-    const account = screen.getByRole("button", { name: "Account settings" });
+    const account = screen.getByRole("button", { name: /Account settings$/ });
     account.focus();
     fireEvent.keyDown(account, { key: "Tab" });
     expect(
@@ -170,7 +176,7 @@ describe("MobileDrawer", () => {
     async (name) => {
       const { trigger } = openDrawer();
       const focus = vi.spyOn(trigger, "focus");
-      fireEvent.click(screen.getByRole("button", { name }));
+      fireEvent.click(screen.getByRole("button", { name: buttonName(name) }));
       await waitFor(() => {
         const state = useAppStore.getState();
         expect(state.isMobileDrawerOpen).toBe(false);
@@ -183,7 +189,7 @@ describe("MobileDrawer", () => {
         ).toBe(true);
       });
       expect(focus).not.toHaveBeenCalled();
-      if (name === "Account settings")
+      if (name.endsWith("Account settings"))
         expect(useAppStore.getState().settingsActiveTab).toBe("account");
     },
   );

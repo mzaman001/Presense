@@ -23,6 +23,25 @@ export async function fetchActiveTasks(
   return data as TaskRecord[];
 }
 
+/**
+ * When each task finished in the last day or so was completed: enough to
+ * count today's in any timezone (a day is at most 25 hours long).
+ */
+export async function fetchDoneTimes(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("items")
+    .select("completed_at")
+    .eq("user_id", userId)
+    .eq("status", "done")
+    .gte("completed_at", new Date(Date.now() - 26 * 3_600_000).toISOString())
+    .limit(200);
+  if (error) throw error;
+  return data.flatMap((row) => row.completed_at ?? []);
+}
+
 /** Completed tasks shown per page in Do's archive. */
 export const ARCHIVE_PAGE = 100;
 

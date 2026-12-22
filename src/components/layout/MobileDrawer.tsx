@@ -56,7 +56,7 @@ export function MobileDrawer() {
     isNavActive(pathname, item.href),
   );
   const rowClass =
-    "nav-shell-row relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[var(--text-2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]";
+    "nav-shell-row relative flex min-h-11 w-full items-center gap-3 rounded-full px-3 text-left text-[var(--text-2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]";
 
   return (
     <Dialog.Root open={isMobileDrawerOpen} onOpenChange={setIsMobileDrawerOpen}>
@@ -103,16 +103,14 @@ export function MobileDrawer() {
               <span className="text-[var(--text-1)]">
                 <BrandMark size={24} />
               </span>
-              <span className="text-title-lg font-semibold tracking-tight text-[var(--text-1)]">
-                Presense
-              </span>
+              <span className="wordmark">Presense</span>
             </div>
             <Dialog.Close asChild>
               <button
                 ref={closeButton}
                 type="button"
                 aria-label="Close navigation menu"
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--text-3)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-[var(--text-3)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
               >
                 <UiIcon size={20} strokeWidth={1.5} icon={X} />
               </button>
@@ -136,14 +134,14 @@ export function MobileDrawer() {
               <span className="nav-shell-label">Capture</span>
             </button>
             <nav aria-label="Destinations">
-              <div className="nav-shell-section text-caption px-3 pb-2 text-[var(--text-3)]">
+              <div className="nav-shell-section px-3 pb-2 text-[var(--text-3)]">
                 Spaces
               </div>
               <div className="relative isolate">
                 {activeIndex >= 0 && (
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[var(--sidebar-row-h)] rounded-xl bg-[var(--accent-dim)] transition-transform duration-[var(--dur-base)] ease-[var(--ease-smooth)] motion-reduce:transition-none"
+                    className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[var(--sidebar-row-h)] rounded-full bg-[var(--accent-dim)] transition-transform duration-[var(--dur-base)] ease-[var(--ease-smooth)] motion-reduce:transition-none"
                     style={{ transform: `translateY(${activeIndex * 100}%)` }}
                   />
                 )}
@@ -175,7 +173,7 @@ export function MobileDrawer() {
               </div>
             </nav>
             <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
-              <div className="nav-shell-section text-caption px-3 pb-2 text-[var(--text-3)]">
+              <div className="nav-shell-section px-3 pb-2 text-[var(--text-3)]">
                 Tools
               </div>
               <button
@@ -242,7 +240,6 @@ export function MobileDrawer() {
           </div>
           <button
             type="button"
-            aria-label="Account settings"
             onPointerDown={preloadSettingsModal}
             onClick={() =>
               handOff(() =>
@@ -251,17 +248,25 @@ export function MobileDrawer() {
             }
             className="nav-shell-account flex min-h-11 w-full shrink-0 items-center gap-3 border-t border-[var(--border-subtle)] px-4 py-4 text-left hover:bg-[var(--surface-hover)]"
           >
-            <Avatar
-              name={displayName}
-              color={chosenAvatarColor(userSettings.avatar_color)}
-              size="sm"
-            />
+            <span aria-hidden>
+              <Avatar
+                name={displayName}
+                color={chosenAvatarColor(userSettings.avatar_color)}
+                size="sm"
+              />
+            </span>
             <span className="min-w-0 flex-1">
               <span className="text-body block truncate font-medium text-[var(--text-1)]">
                 {displayName}
-              </span>
+              </span>{" "}
               <span className="text-caption block truncate text-[var(--text-3)]">
-                {userSettings.display_name && email ? email : "Account"}
+                {userSettings.display_name && email ? (
+                  <>
+                    {email} <span className="sr-only">Account settings</span>
+                  </>
+                ) : (
+                  "Account settings"
+                )}
               </span>
             </span>
           </button>

@@ -239,7 +239,7 @@ describe("Sidebar", () => {
 
   it("names the account control Account settings and opens the account tab", () => {
     renderSidebar();
-    fireEvent.click(screen.getByRole("button", { name: "Account settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /Account settings$/ }));
     expect(useAppStore.getState().isSettingsModalOpen).toBe(true);
     expect(useAppStore.getState().settingsActiveTab).toBe("account");
   });

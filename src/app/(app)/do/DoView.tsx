@@ -3,7 +3,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Enso } from "@/components/ui/Enso";
 import type { TaskRecord } from "@/lib/task-cache";
 import { useUserId } from "@/components/providers/SessionProvider";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { DoTrail } from "@/components/ui/DoTrail";
 
 import React, {
   Suspense,
@@ -16,20 +16,10 @@ import React, {
 } from "react";
 import { m, AnimatePresence } from "framer-motion";
 import { createClient, safeMutate } from "@/lib/supabase";
-import { GlassCard } from "@/components/ui/GlassCard";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TaskCard } from "@/components/features/TaskCard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Plus,
-  Clock,
-  Zap,
-  Calendar,
-  Wind,
-  CheckCircle2,
-  Trash2,
-  Archive,
-} from "lucide-react";
+import { Plus, Wind, CheckCircle2, Trash2, Archive } from "lucide-react";
 import Link from "next/link";
 import { useRealtime } from "@/hooks/useRealtime";
 import { useQueryState, parseAsString, parseAsStringEnum } from "nuqs";
@@ -41,11 +31,12 @@ import { useAppStore } from "@/store/useAppStore";
 import {
   COMPLETE_HOLD_MS,
   DEFAULT_DO_CATEGORIES,
-  resolveCategoryColor,
+  categoryInk,
 } from "@/lib/constants";
 // INFRA-19: all status writes on entity tables go through item-lifecycle.ts
 import { completeTaskPatch, uncompleteTaskPatch } from "@/lib/item-lifecycle";
 import { PageSkeleton } from "@/components/ui/Skeleton";
+import { dayProgress, dayProgressLabel } from "@/lib/day-progress";
 import { Button } from "@/components/ui/button";
 import { Icon as UiIcon } from "@/components/ui/Icon";
 import dynamic from "next/dynamic";
@@ -53,13 +44,14 @@ import { withPreload } from "@/lib/preloadable";
 import { TaskAddPanel } from "@/components/features/TaskAddPanelLazy";
 import {
   fetchActiveTasks,
+  fetchDoneTimes,
   ARCHIVE_PAGE,
   fetchArchivedPage,
 } from "@/lib/do-tasks";
 import { bucketTasks, type Clock as ListClock } from "@/lib/do-buckets";
 import { useShallow } from "zustand/shallow";
 import { DisplayClockProvider, useLiveClock } from "@/lib/display-clock";
-import { deviceTimeZone } from "@/lib/zoned-date";
+import { deviceTimeZone, formatShortDateWithYear } from "@/lib/zoned-date";
 import { friendlyError } from "@/lib/friendly-error";
 
 // Only after a reminder is tapped, so it stays out of Do's initial JS.
@@ -92,12 +84,14 @@ export const CalendarView = withPreload(
  */
 type Task = TaskRecord;
 
+/** Completion times of tasks finished in the last day: how far today is. */
+const DONE_KEY = ["done-times"];
+const REALTIME_OPTIONS = { queryKey: DONE_KEY };
+
 const Column = React.memo(
   ({
     title,
     tasks: colTasks,
-    accent,
-    icon: Icon,
     completing,
     completeTask,
     openEditPanel,
@@ -106,8 +100,6 @@ const Column = React.memo(
   }: {
     title: string;
     tasks: Task[];
-    accent: string;
-    icon: React.ElementType;
     completing: string | null;
     completeTask: (e: React.MouseEvent, id: string) => void;
     openEditPanel: (task: Task) => void;
@@ -119,26 +111,18 @@ const Column = React.memo(
     // server HTML is unchanged.
     <Suspense fallback={null}>
       <section aria-label={title} className="min-w-0 flex-1">
-        {/* Section header: quiet, Things-style — tinted icon, title, count. */}
-        <div className="mb-2.5 flex h-7 items-center gap-2 px-1">
-          <Icon
-            aria-hidden="true"
-            className="h-3.5 w-3.5"
-            style={{ color: accent }}
-          />
-          <h2 className="text-[length:var(--text-ui)] font-semibold text-[var(--text-1)]">
+        <div className="mb-3 flex items-center gap-2.5">
+          <h2 className="font-heading text-[1.3125rem] leading-tight font-medium text-[var(--text-1)]">
             {title}
           </h2>
           {colTasks.length > 0 && (
-            <span className="text-[length:var(--text-meta)] text-[var(--text-3)] tabular-nums">
-              {colTasks.length}
-            </span>
+            <span className="count-pill">{colTasks.length}</span>
           )}
         </div>
         <div className="space-y-2">
           <AnimatePresence mode="popLayout">
             {colTasks.length === 0 ? (
-              <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-subtle)] py-6 text-center text-[length:var(--text-ui)] text-[var(--text-3)]">
+              <div className="rounded-[18px] border border-dashed border-[var(--border-default)] py-6 text-center text-[length:var(--text-ui)] text-[var(--text-3)]">
                 Nothing here
               </div>
             ) : (
@@ -186,10 +170,13 @@ Column.displayName = "Column";
  */
 export function DoView({
   tasksPromise,
+  donePromise,
   clock: serverClock,
 }: {
   /** Started by the server page and streamed; null when that fetch failed. */
   tasksPromise: Promise<Task[] | null>;
+  /** When today's finished tasks were finished; the same way. */
+  donePromise: Promise<string[] | null>;
   /** The saved timezone and the request time the server drew the list for. */
   clock: Required<ListClock>;
 }) {
@@ -199,6 +186,9 @@ export function DoView({
   const serverTasks = queryClient.getQueryData<Task[]>(["tasks"])
     ? undefined
     : (use(tasksPromise) ?? undefined);
+  const serverDone = queryClient.getQueryData<string[]>(DONE_KEY)
+    ? undefined
+    : (use(donePromise) ?? undefined);
   // The list is drawn on the server in the saved timezone. The first
   // browser render uses the same clock so hydration matches, then it moves
   // to the device's zone (or the user's chosen one when automatic is off).
@@ -213,16 +203,22 @@ export function DoView({
   );
   return (
     <DisplayClockProvider clock={clock}>
-      <DoBoard serverTasks={serverTasks} clock={clock} />
+      <DoBoard
+        serverTasks={serverTasks}
+        serverDone={serverDone}
+        clock={clock}
+      />
     </DisplayClockProvider>
   );
 }
 
 function DoBoard({
   serverTasks,
+  serverDone,
   clock,
 }: {
   serverTasks: Task[] | undefined;
+  serverDone: string[] | undefined;
   clock: ListClock;
 }) {
   const userId = useUserId();
@@ -255,6 +251,19 @@ function DoBoard({
     initialData: serverTasks,
   });
   const loading = isLoading;
+  const { data: doneTimes = [] } = useQuery({
+    queryKey: DONE_KEY,
+    queryFn: () => fetchDoneTimes(supabase, userId),
+    initialData: serverDone,
+  });
+  const refreshDone = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: DONE_KEY }),
+    [queryClient],
+  );
+  const day = useMemo(
+    () => dayProgress(tasks, doneTimes, clock),
+    [tasks, doneTimes, clock],
+  );
 
   // A tapped task reminder opens /do?remind=<id> (push_reminders).
   const [remindId, setRemindId] = useQueryState("remind", parseAsString);
@@ -339,13 +348,13 @@ function DoBoard({
   }, [fetchArchived, showArchive]);
 
   // ["tasks"] is invalidated by useRealtime("items") itself.
-  useRealtime("items");
+  useRealtime("items", undefined, REALTIME_OPTIONS);
 
   // A double-click used to send two completes and show two toasts.
   const completingIds = useRef(new Set<string>());
   const completeTask = useCallback(
-    async (e: React.MouseEvent, id: string) => {
-      e.stopPropagation();
+    async (e: React.MouseEvent | null, id: string) => {
+      e?.stopPropagation();
       if (completingIds.current.has(id)) return;
       completingIds.current.add(id);
       setTimeout(() => completingIds.current.delete(id), COMPLETE_HOLD_MS);
@@ -360,6 +369,11 @@ function DoBoard({
         queryClient.setQueryData<Task[]>(["tasks"], (old) =>
           old?.filter((t) => t.id !== id),
         );
+        // The marker climbs as the row folds away.
+        queryClient.setQueryData<string[]>(DONE_KEY, (old) => [
+          ...(old ?? []),
+          new Date().toISOString(),
+        ]);
         setCompleting(null);
       }, COMPLETE_HOLD_MS);
 
@@ -384,6 +398,7 @@ function DoBoard({
               );
               if (!success) return;
               fetchTasks();
+              refreshDone();
               toast.success("Task restored");
             },
           },
@@ -393,12 +408,22 @@ function DoBoard({
       } catch (err: unknown) {
         setCompleting(null);
         queryClient.invalidateQueries({ queryKey: ["tasks"] });
+        // After the hold above has added it.
+        setTimeout(refreshDone, COMPLETE_HOLD_MS);
         toast.error("Failed to complete task", {
           description: friendlyError(err),
         });
       }
     },
-    [haptics, queryClient, supabase, fetchTasks, showArchive, fetchArchived],
+    [
+      haptics,
+      queryClient,
+      supabase,
+      fetchTasks,
+      refreshDone,
+      showArchive,
+      fetchArchived,
+    ],
   );
 
   const restoreTask = async (id: string) => {
@@ -410,6 +435,7 @@ function DoBoard({
       );
       if (!success) return;
       fetchTasks();
+      refreshDone();
       fetchArchived();
       toast.success("Task restored");
     } catch {
@@ -437,6 +463,12 @@ function DoBoard({
     setIsPanelOpen(true);
   };
 
+  const openCreatePanel = () => {
+    setTaskToEdit(null);
+    setInitialDeadline(null);
+    setIsPanelOpen(true);
+  };
+
   const handleClosePanel = () => {
     setIsPanelOpen(false);
     setTimeout(() => {
@@ -457,45 +489,32 @@ function DoBoard({
   const doCats = userSettings?.do_categories || DEFAULT_DO_CATEGORIES;
   const CATEGORIES = ["all", ...doCats];
 
+  const column = (title: string, list: Task[]) =>
+    list.length > 0 || isBoardView ? (
+      <Column
+        key={title}
+        title={title}
+        tasks={list}
+        completing={completing}
+        completeTask={completeTask}
+        openEditPanel={openEditPanel}
+        fetchTasks={fetchTasks}
+        newTaskIds={newTaskIds}
+      />
+    ) : null;
+  const nearer = overdue.length + today.length > 0;
+  const further = upcoming.length + someday.length > 0;
+
   return (
     <div className="flex h-full flex-col gap-6">
-      <PageHeader
-        title="Do"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setShowArchive(!showArchive)}
-              aria-pressed={showArchive}
-              aria-label="Archive"
-              className="chip max-sm:!px-2.5"
-            >
-              <UiIcon className="h-4 w-4" icon={Archive} />
-              <span className="hidden sm:inline">Archive</span>
-            </button>
-            <Button
-              variant="primary"
-              size="sm"
-              // PERF-20: start fetching the add-panel chunk on hover/focus so
-              // the panel opens without paying the chunk transfer/eval cost
-              onMouseEnter={() => TaskAddPanel.preload()}
-              onFocus={() => TaskAddPanel.preload()}
-              // PERF-20 (mobile): onMouseEnter/onFocus never fire from a touch
-              // tap, so mobile taps missed the pre-warm. onTouchStart fires
-              // before onClick on touch devices, giving the same head start.
-              onTouchStart={() => TaskAddPanel.preload()}
-              onClick={() => {
-                setTaskToEdit(null);
-                setInitialDeadline(null);
-                setIsPanelOpen(true);
-              }}
-            >
-              <UiIcon className="h-4 w-4" icon={Plus} /> Add task
-            </Button>
-          </>
-        }
-        toolbar={
+      <div>
+        <DoTrail progress={day.progress} allDone={day.allDone} />
+        <p className="do-count text-body text-[var(--text-2)]">
+          {dayProgressLabel(day)}
+        </p>
+        <div className="do-toolbar">
           <SegmentedControl
+            look="tabs"
             options={[
               { label: "Board", value: "board" },
               { label: "Today", value: "today" },
@@ -511,31 +530,65 @@ function DoBoard({
             value={viewMode}
             onChange={(val) => toggleViewMode(val)}
             label="Task view"
-            className="segmented-fill"
           />
-        }
-        // Category filters: scroll sideways on phones, sit to the right
-        // of the view switch on desktop.
-        toolbarEnd={
-          <div
-            role="group"
-            aria-label="Filter by category"
-            className="-mx-4 flex min-w-0 flex-1 [scrollbar-width:none] gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:justify-end md:overflow-visible md:px-0"
-          >
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                aria-pressed={categoryFilter === cat}
-                className="chip shrink-0 capitalize"
-              >
-                {cat}
-              </button>
-            ))}
+          <div className="flex shrink-0 items-center gap-1 md:gap-2">
+            <button
+              type="button"
+              onClick={() => setShowArchive(!showArchive)}
+              aria-pressed={showArchive}
+              aria-label="Archive"
+              className="chip chip-quiet max-md:!px-3"
+            >
+              <UiIcon className="size-[18px] md:hidden" icon={Archive} />
+              <span className="hidden md:inline">Archive</span>
+            </button>
+            <Button
+              variant="primary"
+              aria-label="Add task"
+              // PERF-20: start fetching the add-panel chunk on hover/focus
+              // so the panel opens without paying the chunk transfer/eval
+              // cost. Hover and focus never fire from a tap; touchstart
+              // gives phones the same head start.
+              onMouseEnter={() => TaskAddPanel.preload()}
+              onFocus={() => TaskAddPanel.preload()}
+              onTouchStart={() => TaskAddPanel.preload()}
+              onClick={openCreatePanel}
+              className="!h-11 !rounded-full max-md:!w-11 max-md:!px-0"
+            >
+              <UiIcon className="size-[18px]" icon={Plus} />
+              <span className="hidden md:inline">Add task</span>
+            </Button>
           </div>
-        }
-      />
+        </div>
+        {/* Category filters: scroll sideways on phones. */}
+        <div
+          role="group"
+          aria-label="Filter by category"
+          className="-mx-4 mt-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+        >
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              aria-pressed={categoryFilter === cat}
+              className={cn(
+                "chip shrink-0 capitalize",
+                cat !== "all" && "chip-k",
+              )}
+              style={
+                cat === "all"
+                  ? undefined
+                  : ({
+                      "--k": categoryInk(cat, userSettings?.do_category_colors),
+                    } as React.CSSProperties)
+              }
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {!showArchive && viewMode !== "calendar" && (
         <ContextualTip
@@ -549,7 +602,7 @@ function DoBoard({
         <PageSkeleton count={5} type="task" />
       ) : showArchive ? (
         <div className="space-y-3">
-          <h2 className="text-label mb-4 text-[var(--text-3)]">
+          <h2 className="font-heading text-[1.3125rem] leading-tight font-medium text-[var(--text-1)]">
             Archived tasks
           </h2>
           {archivedTasks.length === 0 ? (
@@ -566,41 +619,49 @@ function DoBoard({
                   categoryFilter === "all" || t.category === categoryFilter,
               )
               .map((task) => (
-                <GlassCard
-                  key={task.id}
-                  className="flex items-center justify-between p-4 opacity-70 transition duration-200 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] hover:-translate-y-0.5 hover:opacity-100 hover:shadow-[var(--shadow-card-hover)]"
-                >
-                  <div>
-                    <div className="mb-1 flex items-center gap-2">
-                      <span
-                        className="text-caption font-semibold text-[var(--text-muted)] capitalize"
-                        style={{
-                          color: resolveCategoryColor(
-                            task.category,
-                            userSettings?.do_category_colors,
-                            "var(--text-muted)",
-                          ),
-                        }}
-                      >
-                        {task.category}
-                      </span>
-                      <span className="text-caption text-[var(--text-muted)]">
-                        • Completed{" "}
-                        {new Date(task.completed_at!).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <p className="text-sm font-semibold text-[var(--color-text-1)] line-through">
-                      {task.title}
+                <div key={task.id} className="task-card" data-state="done">
+                  <span className="task-check checked">
+                    <Enso size={33} />
+                  </span>
+                  <div className="is-done min-w-0 flex-1">
+                    <p className="task-card-title">
+                      <span className="task-title-strike">{task.title}</span>
                     </p>
+                    <div className="task-meta">
+                      <span>
+                        Finished{" "}
+                        {formatShortDateWithYear(
+                          new Date(task.completed_at!),
+                          clock.timeZone,
+                        )}
+                      </span>
+                      {task.category && (
+                        <span
+                          className="label-chip capitalize"
+                          style={
+                            {
+                              "--k": categoryInk(
+                                task.category,
+                                userSettings?.do_category_colors,
+                              ),
+                            } as React.CSSProperties
+                          }
+                        >
+                          <i aria-hidden="true" />
+                          {task.category}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <Button
-                    variant="primary"
+                    variant="ghost"
                     size="sm"
+                    aria-label={`Restore ${task.title}`}
                     onClick={() => restoreTask(task.id)}
                   >
                     Restore
                   </Button>
-                </GlassCard>
+                </div>
               ))
           )}
           {archiveHasMore && (
@@ -623,38 +684,9 @@ function DoBoard({
           categoryFilter={categoryFilter}
         />
       ) : viewMode === "today" ? (
-        <div
-          className={cn(
-            "gap-6",
-            isBoardView
-              ? "grid grid-cols-1 items-start md:grid-cols-2"
-              : "flex w-full flex-col space-y-7",
-          )}
-        >
-          {overdue.length > 0 && (
-            <Column
-              title="Earlier"
-              tasks={overdue}
-              accent="var(--text-3)"
-              icon={Zap}
-              completing={completing}
-              completeTask={completeTask}
-              openEditPanel={openEditPanel}
-              fetchTasks={fetchTasks}
-              newTaskIds={newTaskIds}
-            />
-          )}
-          <Column
-            title="Today"
-            tasks={today}
-            accent="var(--status-today)"
-            icon={Clock}
-            completing={completing}
-            completeTask={completeTask}
-            openEditPanel={openEditPanel}
-            fetchTasks={fetchTasks}
-            newTaskIds={newTaskIds}
-          />
+        <div className={cn("do-columns", !isBoardView && "do-columns-single")}>
+          {column("Earlier", overdue)}
+          {column("Today", today)}
           {overdue.length === 0 && today.length === 0 && (
             <EmptyState
               mark={
@@ -684,14 +716,10 @@ function DoBoard({
               action={
                 <Button
                   variant="primary"
-                  onClick={() => {
-                    setTaskToEdit(null);
-                    setInitialDeadline(null);
-                    setIsPanelOpen(true);
-                  }}
+                  onClick={openCreatePanel}
                   className="gap-2"
                 >
-                  <UiIcon size={16} icon={Plus} /> Add Task
+                  <UiIcon size={16} icon={Plus} /> Add task
                 </Button>
               }
             />
@@ -700,64 +728,36 @@ function DoBoard({
       ) : (
         <div
           className={cn(
-            "gap-6",
+            "do-columns",
             isBoardView
-              ? "grid grid-cols-1 items-start md:grid-cols-2 xl:grid-cols-4"
-              : "flex w-full flex-col space-y-7",
+              ? "do-columns-board"
+              : !(nearer && further) && "do-columns-single",
           )}
         >
-          {overdue.length > 0 || isBoardView ? (
-            <Column
-              title="Earlier"
-              tasks={overdue}
-              accent="var(--text-3)"
-              icon={Zap}
-              completing={completing}
-              completeTask={completeTask}
-              openEditPanel={openEditPanel}
-              fetchTasks={fetchTasks}
-              newTaskIds={newTaskIds}
-            />
-          ) : null}
-          {today.length > 0 || isBoardView ? (
-            <Column
-              title="Today"
-              tasks={today}
-              accent="var(--status-today)"
-              icon={Clock}
-              completing={completing}
-              completeTask={completeTask}
-              openEditPanel={openEditPanel}
-              fetchTasks={fetchTasks}
-              newTaskIds={newTaskIds}
-            />
-          ) : null}
-          {upcoming.length > 0 || isBoardView ? (
-            <Column
-              title="Upcoming"
-              tasks={upcoming}
-              accent="var(--status-upcoming)"
-              icon={Calendar}
-              completing={completing}
-              completeTask={completeTask}
-              openEditPanel={openEditPanel}
-              fetchTasks={fetchTasks}
-              newTaskIds={newTaskIds}
-            />
-          ) : null}
-          {someday.length > 0 || isBoardView ? (
-            <Column
-              title="Someday"
-              tasks={someday}
-              accent="var(--status-someday)"
-              icon={Calendar}
-              completing={completing}
-              completeTask={completeTask}
-              openEditPanel={openEditPanel}
-              fetchTasks={fetchTasks}
-              newTaskIds={newTaskIds}
-            />
-          ) : null}
+          {isBoardView ? (
+            <>
+              {column("Earlier", overdue)}
+              {column("Today", today)}
+              {column("Upcoming", upcoming)}
+              {column("Someday", someday)}
+            </>
+          ) : (
+            <>
+              {/* What's here now on the left, what comes later beside it. */}
+              {nearer && (
+                <div className="space-y-8">
+                  {column("Earlier", overdue)}
+                  {column("Today", today)}
+                </div>
+              )}
+              {further && (
+                <div className="space-y-8">
+                  {column("Upcoming", upcoming)}
+                  {column("Someday", someday)}
+                </div>
+              )}
+            </>
+          )}
           {overdue.length === 0 &&
             today.length === 0 &&
             upcoming.length === 0 &&
@@ -770,14 +770,10 @@ function DoBoard({
                 action={
                   <Button
                     variant="primary"
-                    onClick={() => {
-                      setTaskToEdit(null);
-                      setInitialDeadline(null);
-                      setIsPanelOpen(true);
-                    }}
+                    onClick={openCreatePanel}
                     className="mx-auto gap-2"
                   >
-                    <UiIcon size={16} icon={Plus} /> Add Task
+                    <UiIcon size={16} icon={Plus} /> Add task
                   </Button>
                 }
               />
@@ -797,6 +793,8 @@ function DoBoard({
         <ReminderSheet
           task={remindedTask}
           onClose={() => void setRemindId(null)}
+          onOpenTask={openEditPanel}
+          onDone={(id) => void completeTask(null, id)}
         />
       )}
     </div>

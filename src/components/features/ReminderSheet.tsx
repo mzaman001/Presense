@@ -1,16 +1,37 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { ArrowRight, Check, Hourglass, Moon, Play, Sunset } from "lucide-react";
 import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase";
 import { formatReminderTime, reminderPresets } from "@/lib/reminder-times";
 import { updateTaskInCaches, type TaskRecord } from "@/lib/task-cache";
+import { formatClockTime, formatWeekdayDate } from "@/lib/zoned-date";
+import { categoryInk } from "@/lib/constants";
 import { useAppStore } from "@/store/useAppStore";
 import { friendlyError } from "@/lib/friendly-error";
+
+const LATER_LOOK = {
+  hour: { icon: Hourglass, color: "var(--cat-errand)" },
+  evening: { icon: Sunset, color: "var(--cat-health)" },
+  morning: { icon: Moon, color: "var(--cat-study)" },
+};
+
+/** "Due 2:00 PM", or just the day when no time was picked (23:59). */
+function describeDue(at: Date) {
+  const minutes = at.getHours() * 60 + at.getMinutes();
+  if (minutes !== 0 && minutes !== 23 * 60 + 59)
+    return `Due ${formatReminderTime(at, new Date(), dateZone())}`;
+  return at.toDateString() === new Date().toDateString()
+    ? "Due today"
+    : `Due ${formatWeekdayDate(at)}`;
+}
+
+/** Named so the date reads the same way as on the task cards. */
+const dateZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
  * Where a tapped task reminder lands: the task and its first step, a way to
@@ -25,9 +46,13 @@ import { friendlyError } from "@/lib/friendly-error";
 export function ReminderSheet({
   task,
   onClose,
+  onOpenTask,
+  onDone,
 }: {
   task: TaskRecord | null;
   onClose: () => void;
+  onOpenTask: (task: TaskRecord) => void;
+  onDone: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createClient(), []);
@@ -71,41 +96,97 @@ export function ReminderSheet({
     toast.success(`Reminder moved to ${formatReminderTime(at)}`);
   };
 
-  return (
-    <Sheet isOpen onClose={onClose} title="Reminder">
-      <div className="space-y-5">
-        <div>
-          <p className="text-[length:var(--text-title-md)] font-medium text-[var(--text-1)]">
-            {task.title}
-          </p>
-          {task.first_step && (
-            <p className="mt-1 text-[length:var(--text-body)] text-[var(--text-2)]">
-              First step: {task.first_step}
-            </p>
-          )}
-        </div>
+  const about = task.time_estimate
+    ? `about ${task.time_estimate} minutes`
+    : null;
+  const due = task.deadline ? describeDue(new Date(task.deadline)) : null;
 
-        <Button className="h-11 w-full" onClick={start}>
-          <Play aria-hidden="true" className="size-4" />
-          Start
+  return (
+    <Sheet
+      isOpen
+      onClose={onClose}
+      title={task.title}
+      subtitle={[due, about].filter(Boolean).join(", ") || "Your reminder"}
+      footer={
+        <>
+          <Button
+            variant="ghost"
+            size="panel"
+            className="-ml-2.5 md:-ml-4"
+            onClick={() => {
+              onClose();
+              onOpenTask(task);
+            }}
+          >
+            Open task
+          </Button>
+          <Button
+            variant="ghost"
+            size="panel"
+            onClick={() => {
+              onClose();
+              onDone(task.id);
+            }}
+          >
+            <Check aria-hidden="true" className="size-[18px]" />
+            Already done
+          </Button>
+        </>
+      }
+    >
+      <div className="panel-groups">
+        {task.first_step && (
+          <div className="panel-box">
+            <div className="panel-row">
+              <span
+                className="icon-chip"
+                style={
+                  {
+                    "--k": categoryInk(
+                      task.category,
+                      settings?.do_category_colors,
+                    ),
+                  } as CSSProperties
+                }
+              >
+                <ArrowRight aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <small>First step</small>
+                <b>{task.first_step}</b>
+              </span>
+            </div>
+          </div>
+        )}
+
+        <Button
+          className="!h-14 w-full !rounded-full !text-base !font-semibold"
+          data-autofocus
+          onClick={start}
+        >
+          <Play aria-hidden="true" className="size-[18px]" />
+          Start now
         </Button>
 
         <div>
-          <p className="field-label">Later</p>
-          <div className="flex flex-wrap gap-2">
-            {presets.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="chip"
-                onClick={() => void later(p.at)}
-              >
-                {p.label}
-                <span className="text-[var(--text-3)]">
-                  {formatReminderTime(p.at)}
-                </span>
-              </button>
-            ))}
+          <p className="panel-label">Or later</p>
+          <div className="grid auto-cols-fr grid-flow-col gap-2">
+            {presets.map((p) => {
+              const { icon: LaterIcon, color } = LATER_LOOK[p.id];
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="panel-choice panel-choice-tall"
+                  style={{ "--k": color } as CSSProperties}
+                  onClick={() => void later(p.at)}
+                >
+                  <LaterIcon aria-hidden="true" />
+                  {p.label}
+                  <small>{formatClockTime(p.at)}</small>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

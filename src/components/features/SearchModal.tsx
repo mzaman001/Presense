@@ -9,10 +9,10 @@ import {
   Search,
   X,
   Loader2,
-  CheckSquare,
+  Check,
+  Inbox,
   MessageSquare,
   MapPin,
-  AlertCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -23,16 +23,55 @@ import { searchThreads, snippetAround } from "@/lib/think-threads";
 import { ModalErrorBoundary } from "@/components/ui/ModalErrorBoundary";
 import { Sheet } from "@/components/ui/Sheet";
 import { useHaptics } from "@/hooks/useHaptics";
-import { Icon as UiIcon } from "@/components/ui/Icon";
+import { Button } from "@/components/ui/button";
 
 interface SearchResult {
   id: string;
   title: string;
-  type: "task" | "thread" | "location";
-  icon: React.ElementType;
+  place: keyof typeof PLACES;
   path: string;
   /** The matching text when the match wasn't the title (a Think entry). */
   detail?: string;
+}
+
+/** Where a result lives: its icon, its colour and the filter it's under. */
+const PLACES = {
+  do: { space: "Do", icon: Check, color: "var(--cat-work)", hint: "Task" },
+  inbox: {
+    space: "Do",
+    icon: Inbox,
+    color: "var(--cat-errand)",
+    hint: "In your inbox",
+  },
+  think: {
+    space: "Think",
+    icon: MessageSquare,
+    color: "var(--cat-study)",
+    hint: "Thread",
+  },
+  remember: {
+    space: "Remember",
+    icon: MapPin,
+    color: "var(--cat-personal)",
+    hint: "Place",
+  },
+} as const;
+const FILTERS = ["All", "Do", "Think", "Remember"] as const;
+
+/** The text with what was searched for picked out. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const needle = query.trim().toLowerCase();
+  const at = needle ? text.toLowerCase().indexOf(needle) : -1;
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="rounded-[3px] bg-[color-mix(in_srgb,var(--k)_22%,transparent)] text-inherit">
+        {text.slice(at, at + needle.length)}
+      </mark>
+      {text.slice(at + needle.length)}
+    </>
+  );
 }
 
 export function SearchModal() {
@@ -105,16 +144,14 @@ export function SearchModal() {
         ...(tasks.data ?? []).map((t) => ({
           id: t.id,
           title: t.title,
-          type: "task" as const,
-          icon: CheckSquare,
+          place: t.status === "inbox" ? ("inbox" as const) : ("do" as const),
           // The task itself, not just its page.
           path: t.status === "inbox" ? "/inbox" : `/do?task=${t.id}`,
         })),
         ...(threads.data ?? []).map((t) => ({
           id: t.id,
           title: t.title,
-          type: "thread" as const,
-          icon: MessageSquare,
+          place: "think" as const,
           path: `/think/${t.id}`,
           detail: t.snippet
             ? snippetAround(t.snippet, debouncedQuery)
@@ -122,9 +159,9 @@ export function SearchModal() {
         })),
         ...(locations.data ?? []).map((l) => ({
           id: l.id,
-          title: `${l.item_name} - ${l.location_text}`,
-          type: "location" as const,
-          icon: MapPin,
+          title: l.item_name,
+          detail: l.location_text,
+          place: "remember" as const,
           path: "/remember/locations",
         })),
       ];
@@ -138,7 +175,12 @@ export function SearchModal() {
     hasQuery &&
     (isDebouncing || search.isFetching);
   const hasError = canSearch && search.isError && !loading;
-  const results = canSearch && search.isSuccess ? search.data : [];
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+  const found = canSearch && search.isSuccess ? search.data : [];
+  const results =
+    filter === "All"
+      ? found
+      : found.filter((r) => PLACES[r.place].space === filter);
   const activeIndex = Math.max(0, Math.min(selectedIndex, results.length - 1));
 
   if (!isSearchModalOpen && isPresent) return null;
@@ -151,21 +193,34 @@ export function SearchModal() {
       <Sheet
         isOpen={isSearchModalOpen}
         onClose={() => setSearchModalOpen(false)}
+        title="Search"
+        footer={
+          <>
+            {/* Keyboard hints mean nothing on a touch screen. */}
+            <span className="hidden text-[length:var(--text-body)] text-[var(--text-2)] md:inline">
+              Arrow keys to move, Enter to open
+            </span>
+            <Button
+              variant="ghost"
+              size="panel"
+              className="md:-mr-3"
+              onClick={() => setSearchModalOpen(false)}
+            >
+              Done
+            </Button>
+          </>
+        }
       >
-        <div className="relative mx-auto w-full max-w-2xl overflow-hidden">
-          <div className="flex items-center border-b border-[var(--color-border)] px-4">
-            <UiIcon
-              size={13}
-              strokeWidth={1.5}
-              className="ml-2 text-[var(--text-3)]"
-              icon={Search}
-            />
+        <div className="panel-groups">
+          <div className="panel-field">
+            <Search aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
               inputMode="search"
               autoComplete="off"
               autoCapitalize="none"
+              aria-label="Search"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -190,58 +245,63 @@ export function SearchModal() {
                 }
               }}
               placeholder="Search everything..."
-              className="flex-1 border-none bg-transparent py-4 pl-4 text-lg text-[var(--color-text-1)] placeholder:text-[var(--text-muted)] focus:ring-0 focus:outline-none"
             />
+            {loading && (
+              <span role="status">
+                <Loader2
+                  aria-hidden="true"
+                  className="size-5 animate-spin text-[var(--text-2)]"
+                />
+                <span className="sr-only">Searching...</span>
+              </span>
+            )}
             {query && (
               <button
+                type="button"
                 onClick={() => {
                   setQuery("");
                   setSelectedIndex(0);
                   inputRef.current?.focus();
                 }}
                 aria-label="Clear search"
-                className="mr-1 ml-1 rounded-lg p-2 text-[var(--color-text-3)] transition-colors hover:bg-[var(--color-surface)] hover:text-[var(--color-text-1)]"
+                className="-mr-3 flex size-11 items-center justify-center rounded-full text-[var(--text-2)] transition-colors hover:text-[var(--text-1)]"
               >
-                <UiIcon className="h-4 w-4" icon={X} />
+                <X aria-hidden="true" className="size-[18px]" />
               </button>
             )}
-            {loading && (
-              <span role="status">
-                <UiIcon
-                  className="h-5 w-5 animate-spin text-[var(--color-text-3)]"
-                  icon={Loader2}
-                />
-                <span className="sr-only">Searching...</span>
-              </span>
-            )}
-            <div className="mx-1 h-6 w-px bg-[var(--color-border)]"></div>
-            {/* The X was permanently `hidden` and the "ESC" label hid on
-                phones, leaving an empty, invisible close target. Esc is
-                already explained in the hint bar below. */}
-            <button
-              type="button"
-              onClick={() => setSearchModalOpen(false)}
-              aria-label="Close search"
-              className="ml-1 flex size-9 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
-            >
-              <UiIcon className="size-[18px]" icon={X} />
-            </button>
           </div>
 
-          <div className="max-h-[60vh] overflow-y-auto p-2">
+          <div
+            role="group"
+            aria-label="Look in"
+            className="flex flex-wrap gap-2"
+          >
+            {FILTERS.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className="chip"
+                aria-pressed={filter === name}
+                onClick={() => {
+                  setFilter(name);
+                  setSelectedIndex(0);
+                  inputRef.current?.focus();
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+
+          {/* A steady height, so the panel doesn't jump as you type. */}
+          <div className="min-h-[200px]">
             {!hasQuery && (
-              <div className="flex flex-col items-center justify-center p-12 text-center">
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface-1)]">
-                  <UiIcon
-                    className="h-6 w-6 text-[var(--color-text-3)]"
-                    icon={Search}
-                  />
-                </div>
-                <h3 className="mb-2 font-medium text-[var(--color-text-1)]">
+              <div className="py-8 text-center">
+                <h3 className="font-heading text-[length:var(--text-title-xl)] text-[var(--text-1)]">
                   Search your brain
                 </h3>
-                <p className="max-w-[250px] text-sm text-[var(--color-text-3)]">
-                  Type to search across tasks, threads, and locations.
+                <p className="mt-1 text-[length:var(--text-md)] text-[var(--text-2)]">
+                  Tasks, threads and where you put things.
                 </p>
               </div>
             )}
@@ -249,17 +309,15 @@ export function SearchModal() {
             {hasError && (
               <div
                 role="alert"
-                className="flex flex-col items-center gap-3 p-12 text-center"
+                className="flex flex-col items-center gap-3 py-8 text-center text-[length:var(--text-md)] text-[var(--text-1)]"
               >
-                <p className="text-sm text-[var(--color-text-1)]">
-                  Could not search. Please try again.
-                </p>
+                <p>Could not search. Please try again.</p>
                 <button
                   type="button"
                   onClick={() => {
                     void search.refetch();
                   }}
-                  className="min-h-11 rounded-lg bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text-1)]"
+                  className="chip"
                 >
                   Retry
                 </button>
@@ -270,77 +328,60 @@ export function SearchModal() {
               search.isSuccess &&
               !loading &&
               results.length === 0 && (
-                <div className="flex flex-col items-center justify-center p-12 text-center">
-                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface-1)]">
-                    <UiIcon
-                      className="h-6 w-6 text-[var(--color-text-3)]"
-                      icon={AlertCircle}
-                    />
-                  </div>
-                  <h3 className="mb-2 font-medium text-[var(--color-text-1)]">
+                <div className="py-8 text-center">
+                  <h3 className="font-heading text-[length:var(--text-title-xl)] text-[var(--text-1)]">
                     No results
                   </h3>
-                  <p className="text-sm text-[var(--color-text-3)]">
-                    No results found for &ldquo;{query}&rdquo;
+                  <p className="mt-1 text-[length:var(--text-md)] text-[var(--text-2)]">
+                    Nothing {filter === "All" ? "" : `in ${filter} `}matches
+                    &ldquo;{query.trim()}&rdquo;.
                   </p>
                 </div>
               )}
 
-            {results.map((result, i) => (
-              <button
-                key={`${result.type}-${result.id}-${i}`}
-                onClick={() => {
-                  setSearchModalOpen(false);
-                  router.push(result.path);
-                }}
-                className={cn(
-                  "group flex w-full items-center gap-4 rounded-xl p-3 text-left transition-colors",
-                  i === activeIndex
-                    ? "bg-[var(--color-surface)] text-[var(--color-text-1)]"
-                    : "text-[var(--color-text-1)] hover:bg-[var(--color-surface)]",
-                )}
-              >
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--surface-1)] text-[var(--color-text-3)] transition-colors group-hover:bg-[var(--color-surface)] group-hover:text-[var(--color-text-1)]">
-                  <result.icon className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-[var(--color-text-1)]">
-                    {result.title}
-                  </div>
-                  <div className="truncate text-xs text-[var(--color-text-3)]">
-                    <span className="capitalize">{result.type}</span>
-                    {result.detail && <span> · {result.detail}</span>}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {/* Keyboard hints mean nothing on a touch screen. */}
-          <div className="hidden items-center justify-between border-t border-[var(--border-subtle)] px-3 py-2.5 text-[length:var(--text-meta)] text-[var(--text-3)] md:flex">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1">
-                <kbd className="rounded-md border border-[var(--border-default)] px-1.5 py-0.5 font-mono">
-                  ↑
-                </kbd>
-                <kbd className="rounded-md border border-[var(--border-default)] px-1.5 py-0.5 font-mono">
-                  ↓
-                </kbd>{" "}
-                to navigate
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="rounded-md border border-[var(--border-default)] px-1.5 py-0.5 font-mono">
-                  Enter
-                </kbd>{" "}
-                to select
-              </span>
-            </div>
-            <span className="flex items-center gap-1">
-              <kbd className="rounded-md border border-[var(--border-default)] px-1.5 py-0.5 font-mono">
-                Esc
-              </kbd>{" "}
-              to close
-            </span>
+            {results.length > 0 && (
+              <div className="panel-box">
+                {results.map((result, i) => {
+                  const { icon: PlaceIcon, color, hint } = PLACES[result.place];
+                  return (
+                    <button
+                      key={`${result.place}-${result.id}-${i}`}
+                      type="button"
+                      onClick={() => {
+                        setSearchModalOpen(false);
+                        router.push(result.path);
+                      }}
+                      className={cn(
+                        "panel-row !min-h-[66px]",
+                        i === activeIndex &&
+                          "bg-[color-mix(in_srgb,var(--text-1)_5%,transparent)]",
+                      )}
+                      style={{ "--k": color } as React.CSSProperties}
+                    >
+                      <span className="icon-chip">
+                        <PlaceIcon aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <b className="truncate">
+                          <Marked text={result.title} query={query} />
+                        </b>
+                        <small className="truncate">
+                          <span className={result.detail && "sr-only"}>
+                            {hint}
+                          </span>
+                          {result.detail && (
+                            <>
+                              {" "}
+                              <Marked text={result.detail} query={query} />
+                            </>
+                          )}
+                        </small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </Sheet>

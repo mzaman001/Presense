@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReminderSheet } from "@/components/features/ReminderSheet";
-import { RemindMeChip } from "@/components/features/RemindMeChip";
+import { RemindMeRow } from "@/components/features/RemindMeRow";
 import { useAppStore } from "@/store/useAppStore";
 import { makeTask } from "@/lib/__tests__/test-utils";
 
@@ -47,7 +47,14 @@ describe("ReminderSheet", () => {
 
   it("leads with the task and its first step, and Start opens focus", () => {
     const onClose = vi.fn();
-    wrap(<ReminderSheet task={task} onClose={onClose} />);
+    wrap(
+      <ReminderSheet
+        task={task}
+        onClose={onClose}
+        onOpenTask={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    );
     expect(screen.getByText("Write the grant intro")).toBeInTheDocument();
     expect(screen.getByText(/open the draft/)).toBeInTheDocument();
 
@@ -60,8 +67,32 @@ describe("ReminderSheet", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("offers the task itself, and a way to say it's already done", () => {
+    const onOpenTask = vi.fn();
+    const onDone = vi.fn();
+    wrap(
+      <ReminderSheet
+        task={task}
+        onClose={vi.fn()}
+        onOpenTask={onOpenTask}
+        onDone={onDone}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open task" }));
+    expect(onOpenTask).toHaveBeenCalledWith(task);
+    fireEvent.click(screen.getByRole("button", { name: "Already done" }));
+    expect(onDone).toHaveBeenCalledWith("t1");
+  });
+
   it("Later moves the reminder and snoozes the task to the same time", async () => {
-    wrap(<ReminderSheet task={task} onClose={vi.fn()} />);
+    wrap(
+      <ReminderSheet
+        task={task}
+        onClose={vi.fn()}
+        onOpenTask={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Tomorrow morning/ }));
     await waitFor(() => expect(updates).toHaveLength(1));
     const patch = updates[0];
@@ -72,14 +103,14 @@ describe("ReminderSheet", () => {
   });
 });
 
-describe("RemindMeChip", () => {
+describe("RemindMeRow", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("sets a preset time and can clear it", async () => {
     vi.stubGlobal("Notification", { permission: "granted" });
     const onChange = vi.fn();
     const { rerender } = render(
-      <RemindMeChip value="" onChange={onChange} settings={{}} />,
+      <RemindMeRow value="" onChange={onChange} settings={{}} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /Remind me/ }));
     fireEvent.click(await screen.findByRole("button", { name: "In an hour" }));
@@ -88,7 +119,7 @@ describe("RemindMeChip", () => {
     );
 
     rerender(
-      <RemindMeChip
+      <RemindMeRow
         value="2030-01-02T09:30"
         onChange={onChange}
         settings={{}}
@@ -100,7 +131,7 @@ describe("RemindMeChip", () => {
 
   it("says so when reminders can't reach this device", async () => {
     vi.stubGlobal("Notification", { permission: "default" });
-    render(<RemindMeChip value="" onChange={vi.fn()} settings={{}} />);
+    render(<RemindMeRow value="" onChange={vi.fn()} settings={{}} />);
     fireEvent.click(screen.getByRole("button", { name: /Remind me/ }));
     expect(
       await screen.findByText(/Reminders are off on this device/),

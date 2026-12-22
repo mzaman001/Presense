@@ -16,7 +16,7 @@ const INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm";
  *
  * `value` is a datetime-local string, or "" for no reminder.
  */
-export function RemindMeChip({
+export function RemindMeRow({
   value,
   onChange,
   settings,
@@ -41,10 +41,14 @@ export function RemindMeChip({
 
   return (
     <Popover
+      block
       trigger={
-        <button type="button" aria-pressed={Boolean(chosen)} className="chip">
-          <Bell aria-hidden="true" className="size-4" />
-          {chosen ? formatReminderTime(chosen, now) : "Remind me"}
+        <button type="button" className="panel-row">
+          <Bell aria-hidden="true" />
+          <span className="flex-1">Remind me</span>
+          <span className={chosen ? "font-medium" : "text-[var(--text-2)]"}>
+            {chosen ? formatReminderTime(chosen, now) : "Off"}
+          </span>
         </button>
       }
       content={

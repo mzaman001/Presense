@@ -9,19 +9,16 @@ const local = (d: number, h = 12) => new Date(2026, 8, d, h).toISOString();
 const rows = (over: Partial<DashboardRows> = {}): DashboardRows => ({
   tasks: [],
   inboxItems: [],
-  threadsCount: 0,
   activeTasksTotal: 0,
   recentDone: [],
   recentSessions: [],
   ritualCompletedAt: [],
-  locationsCount: 0,
   ...over,
 });
 
 describe("summarizeDashboard", () => {
   // Home's tiles used to count rows of capped lists: "Open Threads" counted
-  // every thread (trashed and archived too, up to 100) and "Active Tasks"
-  // stopped at 100.
+  // every thread and "Active Tasks" stopped at 100.
   it("counts active tasks from the list, or the exact total once the list is capped", () => {
     const two = [makeTask({ id: "a" }), makeTask({ id: "b" })];
     // A just-completed task has left the cached list but not yet the
@@ -39,13 +36,6 @@ describe("summarizeDashboard", () => {
         now: now.getTime(),
       }).activeTasksCount,
     ).toBe(150);
-  });
-
-  it("passes the open thread count through", () => {
-    expect(
-      summarizeDashboard(rows({ threadsCount: 6 }), { now: now.getTime() })
-        .threadsCount,
-    ).toBe(6);
   });
 
   it("cuts this week and last week from the fetched history in local time", () => {
@@ -75,6 +65,9 @@ describe("summarizeDashboard", () => {
       "lastMon",
     ]);
     expect(s.dayCounts).toEqual([1, 0, 0, 1, 0, 0, 0]);
+    // Finished tasks plus focus sessions, for the week circles.
+    expect(s.dayEffort).toEqual([1, 1, 1, 1, 0, 0, 0]);
+    expect(s.todayIndex).toBe(3);
     expect(s.pomodorosThisWeek).toBe(2);
     expect(s.focusMinutesThisWeek).toBe(75);
     expect(s.focusMinutesLastWeek).toBe(30);

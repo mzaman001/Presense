@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon as UiIcon } from "@/components/ui/Icon";
 import { Enso } from "@/components/ui/Enso";
+import { ENSO_BRUSH } from "@/components/ui/enso-brush-ink";
 // INFRA-19: status writes on entity tables go through item-lifecycle.ts
 import { completeTaskPatch } from "@/lib/item-lifecycle";
 import { playChime } from "@/lib/chime";
@@ -36,7 +37,9 @@ import {
   type Phase,
   claimSessionLog,
 } from "@/lib/focus-timer";
-import { FocusHorizon } from "./FocusHorizon";
+import { Landscape } from "@/components/ui/Landscape";
+import { skyFor, type Sky } from "@/lib/sky";
+import { fallAway } from "@/lib/fall-away";
 
 const PHASE_CONFIG: Record<
   Phase,
@@ -76,6 +79,21 @@ const fmt = (seconds: number) =>
     .toString()
     .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 
+/** The painted part of the session's ring, `degrees` round from the start. */
+function FocusInk({ degrees }: { degrees: number }) {
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      fill="currentColor"
+      aria-hidden="true"
+      className="enso focus-ink"
+      style={{ "--enso-p": `${degrees.toFixed(2)}deg` } as React.CSSProperties}
+    >
+      <path d={ENSO_BRUSH} />
+    </svg>
+  );
+}
+
 export function PomodoroTimer() {
   const userId = useUserId();
   const { activeTimer, setActiveTimer, userSettings, markMutation } =
@@ -105,6 +123,10 @@ export function PomodoroTimer() {
   const [duration, setDuration] = useState(0);
   const [minimized, setMinimized] = useState(false);
   const [shortStart, setShortStart] = useState(false);
+  // Minutes of the full session that just finished, while its break waits to
+  // be started. 0 the rest of the time.
+  const [landed, setLanded] = useState(0);
+  const [sky] = useState<Sky>(() => skyFor(new Date().getHours()));
   const [lastFocusMinutes, setLastFocusMinutes] = useState(0);
   const [chosenMinutes, setChosenMinutes] = useState(
     activeTimer?.minutes ?? workMinutes,
@@ -189,6 +211,7 @@ export function PomodoroTimer() {
       setDisplayTime(seconds);
       setIsRunning(opts.running);
       setShortStart(Boolean(opts.short));
+      setLanded(0);
       // Every new phase (start, keep going, break, next session) is shown
       // in full, including one that begins while the pill was showing.
       setMinimized(false);
@@ -262,7 +285,8 @@ export function PomodoroTimer() {
       return;
     }
 
-    if (phase === "work" && activeTimer?.taskId) {
+    // A break that starts by itself leaves no screen to ask on.
+    if (phase === "work" && autoStartBreaks && activeTimer?.taskId) {
       toast.success(
         `Session complete! Did you finish '${activeTimer.taskTitle}'?`,
         {
@@ -275,10 +299,14 @@ export function PomodoroTimer() {
       );
     }
     advance();
+    // A break that waits for a tap leaves room for the session to land.
+    if (phase === "work" && !autoStartBreaks)
+      setLanded(Math.round(duration / 60));
   }, [
     phase,
     duration,
     shortStart,
+    autoStartBreaks,
     logSession,
     advance,
     activeTimer,
@@ -302,6 +330,15 @@ export function PomodoroTimer() {
       setIsRunning(saved.pausedRemaining == null);
       setMinimized(Boolean(saved.minimized));
       setShortStart(Boolean(saved.shortStart));
+    } else if (activeTimer.autoStart && !saved) {
+      // Home's Start: the choice was made there. With another task's session
+      // still saved it asks first, as below, rather than replacing it.
+      const minutes = activeTimer.minutes ?? workMinutes;
+      track("focus_started", { minutes });
+      runPhase("work", 1, minutes * 60, {
+        running: true,
+        short: minutes < workMinutes,
+      });
     } else {
       setStage("ready");
       setMinimized(false);
@@ -358,6 +395,7 @@ export function PomodoroTimer() {
   };
 
   const togglePause = () => {
+    setLanded(0);
     if (isRunning) {
       setIsRunning(false);
       persist({
@@ -396,6 +434,17 @@ export function PomodoroTimer() {
       shortStart,
     });
   };
+
+  // "Open timer" on the task's own card.
+  const openRequests = useAppStore((s) => s.timerOpenRequests);
+  const [seenRequests, setSeenRequests] = useState(openRequests);
+  useEffect(() => {
+    if (openRequests === seenRequests) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSeenRequests(openRequests);
+    setMinimizedAndSave(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequests]);
 
   const close = useCallback(() => {
     setShowConfirmEnd(false);
@@ -443,7 +492,11 @@ export function PomodoroTimer() {
         initialFocusTimerRef.current = null;
       }
     };
-  }, [showOverlay, stage]);
+  }, [showOverlay, stage, landed]);
+
+  // The page underneath drops out of the landscape as the timer opens, and
+  // comes back up when it closes.
+  useEffect(() => (showOverlay ? fallAway() : undefined), [showOverlay]);
 
   // Escape: closes before a session starts; once one is running it opens the
   // same confirm as the X / End buttons (ending should be confirmed). When
@@ -516,7 +569,6 @@ export function PomodoroTimer() {
         <button
           type="button"
           onClick={() => setMinimizedAndSave(false)}
-          aria-label={`Open focus timer: ${title}`}
           className="flex min-w-0 items-center gap-2.5 rounded-full py-1.5 pr-2 pl-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
         >
           <span
@@ -527,9 +579,10 @@ export function PomodoroTimer() {
             )}
             style={{ background: cfg.ring }}
           />
+          <span className="sr-only">Open focus timer:</span>{" "}
           <span className="max-w-[9rem] truncate text-[length:var(--text-ui)] text-[var(--text-2)]">
             {phase === "work" ? title : cfg.label}
-          </span>
+          </span>{" "}
           <span
             className="font-mono text-[length:var(--text-ui)] font-medium tabular-nums"
             style={{ color: cfg.text }}
@@ -560,30 +613,27 @@ export function PomodoroTimer() {
     );
   }
 
-  const r = 90;
-  const circ = 2 * Math.PI * r;
   const progress = duration > 0 ? displayTime / duration : 1;
-  const dashoffset = circ * (1 - progress);
   // The background's sun: high while you get ready, sinking as a work
   // session runs, rising again over a break, set once it's done.
   const sun =
     stage === "ready"
       ? 1
-      : stage === "done"
+      : stage === "done" || landed > 0
         ? 0
         : phase === "work"
           ? progress
           : 1 - progress;
 
   const FirstStep = firstStep ? (
-    <p className="text-ui flex max-w-[300px] items-start gap-1.5 text-left text-[var(--text-2)]">
+    <p className="text-ui flex max-w-[320px] items-start gap-1.5 text-left text-[var(--text-2)]">
       <UiIcon
         size={14}
         className="mt-0.5 shrink-0 text-[var(--accent-text)]"
         icon={ArrowRight}
       />
       <span>
-        <span className="text-[var(--text-3)]">First step: </span>
+        <span className="sr-only">First step: </span>
         {firstStep}
       </span>
     </p>
@@ -613,13 +663,13 @@ export function PomodoroTimer() {
           background: "var(--bg-base)",
         }}
       >
-        <FocusHorizon sun={sun} />
+        <Landscape place="timer" sky={sky} sun={sun} />
 
         {/* Close button (first in the tab order) */}
         <button
           onClick={requestClose}
           aria-label="Close focus session"
-          className="absolute top-6 right-6 z-10 rounded-full p-2 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-1)]"
+          className="absolute top-4 right-4 z-10 flex size-11 items-center justify-center rounded-full text-[var(--text-2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
         >
           <UiIcon size={18} strokeWidth={1.5} icon={X} />
         </button>
@@ -628,24 +678,22 @@ export function PomodoroTimer() {
             onClick={() => setMinimizedAndSave(true)}
             aria-label="Minimise timer"
             title="Minimise — keep the timer while you use the app"
-            className="absolute top-6 right-16 z-10 rounded-full p-2 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text-1)]"
+            className="absolute top-4 right-16 z-10 flex size-11 items-center justify-center rounded-full text-[var(--text-2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
           >
             <UiIcon size={18} strokeWidth={1.5} icon={Minimize2} />
           </button>
         )}
 
         {stage === "ready" && (
-          <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-6 text-center">
-            <p className="text-caption font-semibold tracking-[0.18em] text-[var(--text-3)] uppercase">
-              Ready when you are
-            </p>
-            <h2 className="text-title-sm font-medium text-[var(--text-1)]">
+          <div className="focus-content relative z-10 flex w-full max-w-sm flex-col items-center gap-6 text-center">
+            <p className="text-body text-[var(--text-2)]">Ready when you are</p>
+            <h2 className="home-focus font-heading text-[var(--text-1)]">
               {title}
             </h2>
             {FirstStep ??
               (taskId && (
                 <label className="flex w-full flex-col gap-1.5 text-left">
-                  <span className="text-ui text-[var(--text-3)]">
+                  <span className="text-ui text-[var(--text-2)]">
                     Smallest first step (optional)
                   </span>
                   <input
@@ -677,10 +725,10 @@ export function PomodoroTimer() {
                   aria-checked={chosenMinutes === minutes}
                   onClick={() => setChosenMinutes(minutes)}
                   className={cn(
-                    "text-ui h-9 rounded-full border px-4 font-medium transition-colors",
+                    "text-ui h-11 rounded-full px-4 font-medium transition-colors",
                     chosenMinutes === minutes
-                      ? "border-[var(--accent-border)] bg-[var(--accent-dim)] text-[var(--accent-text)]"
-                      : "border-[var(--border-default)] text-[var(--text-2)] hover:bg-[var(--surface-hover)]",
+                      ? "bg-[var(--text-1)] text-[var(--bg-base)]"
+                      : "bg-[var(--surface-1)] text-[var(--text-1)] hover:bg-[var(--surface-3)]",
                   )}
                 >
                   {minutes} min
@@ -703,7 +751,7 @@ export function PomodoroTimer() {
               />
               Start · {chosenMinutes} min
             </button>
-            <p className="text-ui text-[var(--text-3)]">
+            <p className="text-ui text-[var(--text-1)]">
               {chosenMinutes < workMinutes
                 ? "Just this long. Stop or keep going when it ends."
                 : "A full session, then a break."}
@@ -712,13 +760,17 @@ export function PomodoroTimer() {
         )}
 
         {stage === "done" && (
-          <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-5 text-center">
-            <Enso
-              size={64}
-              draw
-              className="text-[var(--status-done)] [--enso-dur:800ms]"
-            />
-            <h2 className="text-title-sm font-medium text-[var(--text-1)]">
+          <div className="focus-content relative z-10 flex w-full max-w-sm flex-col items-center gap-5 text-center">
+            <div className="focus-ring">
+              <Enso
+                size={260}
+                draw
+                className="text-[var(--text-1)]"
+                dotClassName="text-[var(--accent)]"
+              />
+              <span aria-hidden="true" className="focus-ripple" />
+            </div>
+            <h2 className="home-focus font-heading text-[var(--text-1)]">
               Nice start.
             </h2>
             <p className="text-body text-[var(--text-2)]">
@@ -743,7 +795,7 @@ export function PomodoroTimer() {
                 <button
                   type="button"
                   onClick={() => void markTaskDone()}
-                  className="text-ui h-11 rounded-full border border-[var(--border-default)] font-medium text-[var(--text-1)] hover:bg-[var(--surface-hover)]"
+                  className="text-ui h-11 rounded-full bg-[var(--surface-1)] font-medium text-[var(--text-1)] hover:bg-[var(--surface-hover)]"
                 >
                   Mark task done
                 </button>
@@ -760,150 +812,169 @@ export function PomodoroTimer() {
         )}
 
         {stage === "active" && (
-          <div className="relative z-10 flex flex-col items-center gap-0">
-            {/* Phase label */}
-            <p
-              className="text-caption mb-1 font-semibold tracking-[0.18em] uppercase"
-              style={{ color: "var(--text-3)" }}
-            >
-              {phase === "work"
-                ? shortStart
-                  ? "Short start"
-                  : "Work Session"
-                : phase === "short_break"
-                  ? "Short Break"
-                  : "Long Break"}
-            </p>
-            <p className="text-ui mb-10" style={{ color: "var(--text-3)" }}>
-              {phase !== "work"
-                ? "Take a breather"
-                : shortStart
-                  ? "Just this long"
-                  : `${sessionCount} of ${longBreakInterval}`}
-            </p>
+          <div className="focus-content relative z-10 flex flex-col items-center gap-0">
+            <h2 className="font-heading line-clamp-2 max-w-md text-center text-[length:var(--text-title-2xl)] leading-tight text-balance text-[var(--text-1)]">
+              {landed > 0
+                ? `${landed} ${landed === 1 ? "minute" : "minutes"}, done.`
+                : title}
+            </h2>
+            {landed > 0 ? (
+              <p className="text-body mt-2 text-[var(--text-2)]">
+                {phase === "long_break"
+                  ? "A longer break is ready when you are."
+                  : "Your break is ready when you are."}
+              </p>
+            ) : (
+              phase === "work" &&
+              FirstStep && <div className="mt-2">{FirstStep}</div>
+            )}
 
-            {/* SVG Ring + Timer */}
-            <div
-              className="relative mb-10 flex items-center justify-center"
-              style={{ width: 220, height: 220 }}
-            >
-              <svg
-                width="220"
-                height="220"
-                viewBox="0 0 220 220"
-                className="absolute inset-0 -rotate-90"
-              >
-                <circle
-                  cx="110"
-                  cy="110"
-                  r={r}
-                  fill="none"
-                  stroke="var(--border-subtle)"
-                  strokeWidth="6"
+            {landed > 0 ? (
+              <div className="focus-ring my-[clamp(1.25rem,4.5vh,2.75rem)]">
+                <Enso
+                  size={320}
+                  draw
+                  className="text-[var(--text-1)]"
+                  dotClassName="text-[var(--accent)]"
                 />
-                <circle
-                  cx="110"
-                  cy="110"
-                  r={r}
-                  fill="none"
-                  stroke={cfg.ring}
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeDasharray={circ}
-                  strokeDashoffset={dashoffset}
-                  style={{ transition: "stroke-dashoffset 0.9s linear" }}
-                />
-              </svg>
-
-              <div className="absolute flex flex-col items-center">
-                <span
+                <span aria-hidden="true" className="focus-ripple" />
+              </div>
+            ) : (
+              <div className="focus-breath my-[clamp(1.25rem,4.5vh,2.75rem)]">
+                <div
+                  className="focus-ring"
                   style={{
-                    fontFamily: "var(--font-mono, 'JetBrains Mono', monospace)",
-                    fontSize: 48,
-                    fontWeight: 400,
-                    letterSpacing: "-0.02em",
-                    lineHeight: 1,
-                    color: cfg.text,
+                    color: phase === "work" ? "var(--text-1)" : cfg.text,
                   }}
                 >
-                  {fmt(displayTime)}
-                </span>
-                {!isRunning && (
-                  <span className="text-caption mt-2 tracking-[0.18em] text-[var(--text-3)] uppercase">
-                    Paused
-                  </span>
-                )}
+                  <Enso
+                    size={320}
+                    variant="ink"
+                    dot={false}
+                    className="focus-ghost"
+                  />
+                  <FocusInk degrees={(1 - progress) * 372} />
+                  <div className="flex flex-col items-center">
+                    <span className="focus-digits font-heading">
+                      {fmt(displayTime)}
+                    </span>
+                    {!isRunning && (
+                      <span className="text-ui mt-1 text-[var(--text-2)]">
+                        Paused
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Task title and first step */}
-            <h2
-              className={cn(
-                "text-body-lg max-w-[280px] truncate text-center font-medium",
-                phase === "work" && FirstStep ? "mb-3" : "mb-12",
-              )}
-              style={{ color: "var(--text-2)" }}
-            >
-              {title}
-            </h2>
-            {phase === "work" && FirstStep && (
-              <div className="mb-10">{FirstStep}</div>
+            {landed > 0 && (
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  ref={primaryRef}
+                  type="button"
+                  onClick={togglePause}
+                  className="h-12 rounded-full px-7 font-semibold text-[var(--bg-base)] transition hover:scale-[1.03] active:scale-95"
+                  style={{ background: "var(--color-accent)" }}
+                >
+                  Start break · {Math.round(duration / 60)} min
+                </button>
+                <div className="flex flex-wrap justify-center gap-1">
+                  {taskId && (
+                    <button
+                      type="button"
+                      onClick={() => void markTaskDone()}
+                      className="text-ui h-11 rounded-full px-4 font-medium text-[var(--text-1)] transition-colors hover:bg-[var(--surface-hover)]"
+                    >
+                      Mark task done
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSkip}
+                    className="text-ui h-11 rounded-full px-4 font-medium text-[var(--text-1)] transition-colors hover:bg-[var(--surface-hover)]"
+                  >
+                    Skip break
+                  </button>
+                </div>
+              </div>
             )}
 
             {/* Controls */}
-            <div className="flex items-center gap-5">
-              <button
-                onClick={openConfirmEnd}
-                aria-label="End session"
-                className={cn(
-                  "flex h-11 w-11 items-center justify-center rounded-full transition",
-                  "border border-[var(--border-default)] bg-[var(--surface-2)] text-[var(--text-3)]",
-                  "hover:border-[var(--status-danger-border)] hover:bg-[var(--status-danger-dim)] hover:text-[var(--status-danger)]",
-                )}
-                title="End session"
-              >
-                <UiIcon size={16} strokeWidth={1.5} icon={Square} />
-              </button>
+            {landed === 0 && (
+              <>
+                <div className="flex items-center gap-5">
+                  <button
+                    onClick={openConfirmEnd}
+                    aria-label="End session"
+                    className={cn(
+                      "flex h-11 w-11 items-center justify-center rounded-full transition",
+                      "bg-[var(--surface-1)] text-[var(--text-2)]",
+                      "hover:text-[var(--status-danger)]",
+                    )}
+                    title="End session"
+                  >
+                    <UiIcon size={16} strokeWidth={1.5} icon={Square} />
+                  </button>
 
-              <button
-                ref={primaryRef}
-                onClick={togglePause}
-                aria-label={isRunning ? "Pause" : "Play"}
-                className="flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition hover:scale-105 active:scale-95"
-                style={{ background: cfg.ring }}
-                title={isRunning ? "Pause" : "Play"}
-              >
-                {isRunning ? (
-                  <UiIcon
-                    size={20}
-                    strokeWidth={0}
-                    fill="var(--bg-base)"
-                    icon={Pause}
-                  />
-                ) : (
-                  <UiIcon
-                    size={20}
-                    strokeWidth={0}
-                    fill="var(--bg-base)"
-                    className="ml-0.5"
-                    icon={Play}
-                  />
-                )}
-              </button>
+                  <button
+                    ref={primaryRef}
+                    onClick={togglePause}
+                    aria-label={isRunning ? "Pause" : "Play"}
+                    className="flex h-16 w-16 items-center justify-center rounded-full transition hover:scale-105 active:scale-95"
+                    style={{ background: cfg.ring }}
+                    title={isRunning ? "Pause" : "Play"}
+                  >
+                    {isRunning ? (
+                      <UiIcon
+                        size={20}
+                        strokeWidth={0}
+                        fill="var(--bg-base)"
+                        icon={Pause}
+                      />
+                    ) : (
+                      <UiIcon
+                        size={20}
+                        strokeWidth={0}
+                        fill="var(--bg-base)"
+                        className="ml-0.5"
+                        icon={Play}
+                      />
+                    )}
+                  </button>
 
-              <button
-                onClick={handleSkip}
-                aria-label="Skip phase"
-                className={cn(
-                  "flex h-11 w-11 items-center justify-center rounded-full transition",
-                  "border border-[var(--border-default)] bg-[var(--surface-2)] text-[var(--text-3)]",
-                  "hover:bg-[var(--surface-3)] hover:text-[var(--text-1)]",
-                )}
-                title="Skip"
-              >
-                <UiIcon size={16} strokeWidth={1.5} icon={SkipForward} />
-              </button>
-            </div>
+                  <button
+                    onClick={handleSkip}
+                    aria-label="Skip phase"
+                    className={cn(
+                      "flex h-11 w-11 items-center justify-center rounded-full transition",
+                      "bg-[var(--surface-1)] text-[var(--text-2)]",
+                      "hover:bg-[var(--surface-3)] hover:text-[var(--text-1)]",
+                    )}
+                    title="Skip"
+                  >
+                    <UiIcon size={16} strokeWidth={1.5} icon={SkipForward} />
+                  </button>
+                </div>
+                <p className="text-ui mt-6 text-center text-[var(--text-1)]">
+                  <span>
+                    {phase === "work"
+                      ? shortStart
+                        ? "Short start"
+                        : "Work Session"
+                      : phase === "short_break"
+                        ? "Short Break"
+                        : "Long Break"}
+                  </span>
+                  {phase === "work" && !shortStart && (
+                    <span>
+                      {" "}
+                      {sessionCount} of {longBreakInterval}
+                    </span>
+                  )}
+                </p>
+              </>
+            )}
           </div>
         )}
 

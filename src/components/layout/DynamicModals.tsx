@@ -51,12 +51,15 @@ export const StuckTaskHelp = dynamic(
   { ssr: false, loading: () => null },
 );
 
-export const PomodoroTimer = dynamic(
-  () =>
-    import("@/components/features/PomodoroTimer").then((m) => ({
-      default: m.PomodoroTimer,
-    })),
-  { ssr: false, loading: () => null },
+export const PomodoroTimer = withPreload(
+  dynamic(
+    () =>
+      import("@/components/features/PomodoroTimer").then((m) => ({
+        default: m.PomodoroTimer,
+      })),
+    { ssr: false, loading: () => null },
+  ),
+  () => import("@/components/features/PomodoroTimer"),
 );
 
 /**

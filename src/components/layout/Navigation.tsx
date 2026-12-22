@@ -1,6 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutGroup, m, useReducedMotion } from "framer-motion";
@@ -182,6 +187,9 @@ function SidebarRitual() {
   );
 }
 
+const neverChanges = () => () => {};
+const isMac = () => /Mac/.test(navigator.platform);
+
 export function Sidebar() {
   const pathname = usePathname();
   const settings = useAppStore((s) => s.userSettings);
@@ -201,6 +209,7 @@ export function Sidebar() {
     },
     [],
   );
+  const mac = useSyncExternalStore(neverChanges, isMac, () => false);
   const expanded = hovered || focused;
   const email = typeof settings.email === "string" ? settings.email : "";
   const displayName = settings.display_name || email || "Presense User";
@@ -242,9 +251,7 @@ export function Sidebar() {
           <span className="sidebar-icon text-[var(--text-1)]">
             <BrandMark size={26} />
           </span>
-          <span className="sidebar-label text-title-lg font-semibold tracking-tight">
-            Presense
-          </span>
+          <span className="sidebar-label wordmark">Presense</span>
         </div>
         <div className="sidebar-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
           <NavRow
@@ -254,9 +261,11 @@ export function Sidebar() {
             capture
             onClick={() => useAppStore.getState().setCaptureModalOpen(true)}
             badge={
-              <kbd className="sidebar-shortcut sidebar-capture-kbd" aria-hidden>
-                C
-              </kbd>
+              <kbd
+                className="sidebar-shortcut sidebar-capture-kbd"
+                data-key="C"
+                aria-hidden
+              />
             }
           />
           {/* Daily planning is an action, not a place: it sits with Quick
@@ -318,9 +327,11 @@ export function Sidebar() {
               icon={Search}
               onClick={() => useAppStore.getState().setSearchModalOpen(true)}
               badge={
-                <span className="sidebar-shortcut text-caption" aria-hidden>
-                  ⌘K
-                </span>
+                <span
+                  className="sidebar-shortcut text-caption"
+                  data-key={mac ? "⌘K" : "Ctrl K"}
+                  aria-hidden
+                />
               }
             />
             <NavRow
@@ -351,7 +362,6 @@ export function Sidebar() {
         </div>
         <button
           type="button"
-          aria-label="Account settings"
           className="sidebar-account"
           onPointerEnter={preloadSettingsModal}
           onFocus={preloadSettingsModal}
@@ -359,7 +369,7 @@ export function Sidebar() {
             useAppStore.getState().setSettingsModalOpen(true, "account")
           }
         >
-          <span className="sidebar-icon">
+          <span className="sidebar-icon" aria-hidden>
             <Avatar
               name={displayName}
               color={chosenAvatarColor(settings.avatar_color)}
@@ -369,9 +379,15 @@ export function Sidebar() {
           <span className="sidebar-label min-w-0 flex-1 text-start">
             <span className="text-body block truncate font-medium">
               {displayName}
-            </span>
+            </span>{" "}
             <span className="text-caption block truncate text-[var(--text-3)]">
-              {settings.display_name && email ? email : "Account settings"}
+              {settings.display_name && email ? (
+                <>
+                  {email} <span className="sr-only">Account settings</span>
+                </>
+              ) : (
+                "Account settings"
+              )}
             </span>
           </span>
           <ChevronRight

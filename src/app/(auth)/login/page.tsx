@@ -2,7 +2,6 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Enso } from "@/components/ui/Enso";
-import { AmbientBackground } from "@/components/layout/AmbientBackground";
 import { startGoogleSignIn } from "./actions";
 // Not ui/button: that merges classes through cn(), which would bring
 // tailwind-merge (~8 KiB gz) into the one public page. These buttons add
@@ -93,8 +92,6 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-dvh items-center justify-center bg-[var(--bg-base)] p-4">
-      <AmbientBackground />
-      {/* Centred card on the horizon light — flat, no blur */}
       <div
         className="relative w-full max-w-[400px] rounded-[var(--radius-xl)] p-6 sm:p-8"
         style={{

@@ -19,6 +19,8 @@ export interface SegmentedControlProps<T extends string> {
   className?: string;
   /** Accessible name, e.g. "Task view". */
   label?: string;
+  /** "tabs": serif words with a brush line under the chosen one. */
+  look?: "pill" | "tabs";
 }
 
 /**
@@ -39,7 +41,9 @@ export function SegmentedControl<T extends string>({
   onChange,
   className,
   label,
+  look = "pill",
 }: SegmentedControlProps<T>) {
+  const tabs = look === "tabs";
   const groupRef = useRef<HTMLDivElement>(null);
   const pillId = useId();
 
@@ -84,7 +88,9 @@ export function SegmentedControl<T extends string>({
       aria-label={label}
       onKeyDown={handleKeyDown}
       className={cn(
-        "flex h-9 shrink-0 items-stretch rounded-full border border-[var(--border-subtle)] bg-[var(--surface-2)] p-0.5",
+        tabs
+          ? "view-tabs"
+          : "flex h-9 shrink-0 items-stretch rounded-full border border-[var(--border-subtle)] bg-[var(--surface-2)] p-0.5",
         className,
       )}
     >
@@ -102,7 +108,10 @@ export function SegmentedControl<T extends string>({
             onFocus={option.onFocus}
             onClick={() => onChange(option.value)}
             className={cn(
-              "tap-target relative rounded-full px-3.5 text-[length:var(--text-ui)] font-medium whitespace-nowrap transition-colors duration-[var(--dur-base)] ease-[var(--ease-out)]",
+              "relative whitespace-nowrap transition-colors duration-[var(--dur-base)] ease-[var(--ease-out)]",
+              tabs
+                ? "view-tab font-heading"
+                : "tap-target rounded-full px-3.5 text-[length:var(--text-ui)] font-medium",
               "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--border-focus)]",
               selected
                 ? "text-[var(--text-1)]"
@@ -113,7 +122,11 @@ export function SegmentedControl<T extends string>({
               <m.span
                 layoutId={`segment-${pillId}`}
                 aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-[var(--bg-elevated)] shadow-[var(--shadow-card)] ring-1 ring-[var(--border-subtle)]"
+                className={
+                  tabs
+                    ? "view-tab-line"
+                    : "absolute inset-0 rounded-full bg-[var(--bg-elevated)] shadow-[var(--shadow-card)] ring-1 ring-[var(--border-subtle)]"
+                }
                 transition={{ type: "spring", stiffness: 520, damping: 46 }}
               />
             )}

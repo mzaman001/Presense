@@ -14,7 +14,7 @@ import React, {
   useMemo,
   useRef,
 } from "react";
-import { m, AnimatePresence } from "framer-motion";
+import { m } from "framer-motion";
 import { useAppStore } from "@/store/useAppStore";
 import { useShallow } from "zustand/shallow"; // PERF-14: partial subscription
 import { createClient } from "@/lib/supabase";
@@ -25,22 +25,19 @@ import {
   flushOutbox,
   invalidateForCaptures,
 } from "@/lib/capture-outbox";
-import { cn, formatRRule } from "@/lib/utils";
+import { formatRRule } from "@/lib/utils";
 import {
   Brain,
   Calendar,
   Check,
   Flag,
-  Hash,
   Inbox,
   Loader2,
   MessageSquare,
   Mic,
-  PenLine,
   Repeat,
   Tag,
   Timer,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -50,18 +47,38 @@ import { Sheet } from "@/components/ui/Sheet";
 import { useHaptics } from "@/hooks/useHaptics";
 import { useSpeechCapture } from "@/hooks/useSpeechCapture";
 import { joinSpokenSegments } from "@/lib/nlp/spoken";
-import { DEFAULT_DO_CATEGORIES } from "@/lib/constants";
+import {
+  categoryInk,
+  DEFAULT_DO_CATEGORIES,
+  PRIORITIES,
+} from "@/lib/constants";
+import { understoodRanges } from "@/lib/understood";
 import { Button } from "@/components/ui/button";
 import { Icon as UiIcon } from "@/components/ui/Icon";
 
 type DestinationId = RoutedItem["destinationId"];
 
 /** Order is the Alt+1…4 shortcut order. Icons match the navigation. */
-const DESTINATIONS: { id: DestinationId; label: string; icon: LucideIcon }[] = [
-  { id: "do", label: "Do", icon: Check },
-  { id: "think", label: "Think", icon: MessageSquare },
-  { id: "locations", label: "Remember", icon: Brain },
-  { id: "inbox", label: "Inbox", icon: Inbox },
+const DESTINATIONS: {
+  id: DestinationId;
+  label: string;
+  icon: LucideIcon;
+  color: string;
+}[] = [
+  { id: "do", label: "Do", icon: Check, color: "var(--cat-work)" },
+  {
+    id: "think",
+    label: "Think",
+    icon: MessageSquare,
+    color: "var(--cat-study)",
+  },
+  {
+    id: "locations",
+    label: "Remember",
+    icon: Brain,
+    color: "var(--cat-personal)",
+  },
+  { id: "inbox", label: "Inbox", icon: Inbox, color: "var(--cat-errand)" },
 ];
 
 const destinationMeta = (id: DestinationId) =>
@@ -128,15 +145,13 @@ function Kbd({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Four destinations as one radio group; the selection slides between them. */
+/** The four spaces as one radio group, each in its own colour. */
 function DestinationPicker({
   value,
   onChange,
-  groupId,
 }: {
   value: DestinationId;
   onChange: (id: DestinationId) => void;
-  groupId: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const move = (from: number, delta: number) => {
@@ -148,7 +163,7 @@ function DestinationPicker({
     <div
       role="radiogroup"
       aria-label="Save to"
-      className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-2)] p-0.5"
+      className="panel-chips panel-chips-tight"
     >
       {DESTINATIONS.map((d, i) => {
         const selected = d.id === value;
@@ -172,23 +187,11 @@ function DestinationPicker({
                 move(i, -1);
               }
             }}
-            className={cn(
-              "relative inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[length:var(--text-ui)] font-medium transition-colors duration-[var(--dur-fast)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)]",
-              selected
-                ? "text-[var(--accent-text)]"
-                : "text-[var(--text-3)] hover:text-[var(--text-1)]",
-            )}
+            className="chip chip-k"
+            style={{ "--k": d.color } as React.CSSProperties}
           >
-            {selected && (
-              <m.span
-                layoutId={`capture-destination-${groupId}`}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-dim)]"
-                transition={{ duration: 0.22, ease: EASE_OUT }}
-              />
-            )}
-            <UiIcon className="relative h-3.5 w-3.5 shrink-0" icon={d.icon} />
-            <span className="relative">{d.label}</span>
+            <UiIcon className="size-[18px] shrink-0" icon={d.icon} />
+            {d.label}
           </button>
         );
       })}
@@ -196,24 +199,22 @@ function DestinationPicker({
   );
 }
 
-function MetaChip({
+function MetaRow({
   icon,
+  label,
   children,
 }: {
   icon: LucideIcon;
+  /** What it is, for the rows whose value doesn't say. */
+  label?: string;
   children: React.ReactNode;
 }) {
   return (
-    <m.span
-      initial={{ opacity: 0, y: 3 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.16, ease: EASE_OUT }}
-      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] px-2.5 text-[length:var(--text-meta)] font-medium whitespace-nowrap text-[var(--text-2)]"
-    >
-      <UiIcon className="h-3.5 w-3.5 text-[var(--text-3)]" icon={icon} />
-      {children}
-    </m.span>
+    <div className="panel-row !min-h-[52px]">
+      <UiIcon icon={icon} />
+      <span className="flex-1">{label ?? children}</span>
+      {label && children}
+    </div>
   );
 }
 
@@ -227,43 +228,91 @@ function formatEstimate(minutes: number) {
 }
 
 /** What the router understood about one item, beyond where it goes. */
-function ItemMeta({ item }: { item: RoutedItem }) {
-  const showDate =
-    (item.destinationId === "do" || item.destinationId === "inbox") &&
-    item.deadline;
-  return (
-    <AnimatePresence initial={false}>
-      {showDate && (
-        <MetaChip key="date" icon={Calendar}>
-          {formatCaptureDeadline(item.deadline!)}
-        </MetaChip>
-      )}
-      {item.destinationId === "do" && item.recurrence && (
-        <MetaChip key="repeat" icon={Repeat}>
-          {formatRRule(item.recurrence)}
-        </MetaChip>
-      )}
-      {item.destinationId === "do" && item.category && (
-        <MetaChip key="category" icon={Hash}>
+function ItemMeta({
+  item,
+  onChangeDate,
+}: {
+  item: RoutedItem;
+  onChangeDate?: () => void;
+}) {
+  const colors = useAppStore((s) => s.userSettings?.do_category_colors);
+  const isDo = item.destinationId === "do";
+  const priority = PRIORITIES.find((p) => p.value === item.priority);
+  const rows = [
+    (isDo || item.destinationId === "inbox") && item.deadline && (
+      <div key="date" className="panel-row !min-h-[52px]">
+        <UiIcon icon={Calendar} />
+        <span className="flex-1">{formatCaptureDeadline(item.deadline)}</span>
+        {onChangeDate && (
+          <button
+            type="button"
+            onClick={onChangeDate}
+            className="-my-2 -mr-2 min-h-11 px-2 text-[length:var(--text-body)] text-[var(--text-2)] hover:text-[var(--text-1)]"
+          >
+            Change
+          </button>
+        )}
+      </div>
+    ),
+    isDo && item.recurrence && (
+      <MetaRow key="repeat" icon={Repeat}>
+        {formatRRule(item.recurrence)}
+      </MetaRow>
+    ),
+    isDo && item.category && (
+      <MetaRow key="category" icon={Tag} label="Category">
+        <span
+          className="label-chip capitalize"
+          style={
+            { "--k": categoryInk(item.category, colors) } as React.CSSProperties
+          }
+        >
+          <i aria-hidden="true" />
           {item.category}
-        </MetaChip>
-      )}
-      {item.destinationId === "do" && item.priority && (
-        <MetaChip key="priority" icon={Flag}>
-          {PRIORITY_LABEL[item.priority]}
-        </MetaChip>
-      )}
-      {item.destinationId === "do" && item.estimateMinutes && (
-        <MetaChip key="estimate" icon={Timer}>
-          {formatEstimate(item.estimateMinutes)}
-        </MetaChip>
-      )}
-      {item.destinationId === "locations" && item.item_name && (
-        <MetaChip key="item" icon={Tag}>
-          {item.item_name}
-        </MetaChip>
-      )}
-    </AnimatePresence>
+        </span>
+      </MetaRow>
+    ),
+    isDo && priority && (
+      <MetaRow key="priority" icon={Flag} label="Priority">
+        <span
+          className="label-chip"
+          style={{ "--k": priority.color } as React.CSSProperties}
+        >
+          <i aria-hidden="true" />
+          {priority.label}
+        </span>
+      </MetaRow>
+    ),
+    isDo && item.estimateMinutes && (
+      <MetaRow key="estimate" icon={Timer}>
+        {formatEstimate(item.estimateMinutes)}
+      </MetaRow>
+    ),
+    item.destinationId === "locations" && item.item_name && (
+      <MetaRow key="item" icon={Tag}>
+        {item.item_name}
+      </MetaRow>
+    ),
+  ].filter(Boolean);
+  return rows.length > 0 ? <div className="panel-box">{rows}</div> : null;
+}
+
+/** The typed line again, invisible, with the understood words underlined. */
+function Understood({ text, title }: { text: string; title?: string }) {
+  const ranges = title === undefined ? [] : understoodRanges(text, title);
+  const lastEnd = ranges.at(-1)?.[1] ?? 0;
+  return (
+    <div aria-hidden="true">
+      {ranges.map(([start, end], i) => (
+        <span key={start}>
+          {text.slice(ranges[i - 1]?.[1] ?? 0, start)}
+          <mark>{text.slice(start, end)}</mark>
+        </span>
+      ))}
+      {text.slice(lastEnd)}
+      {/* Keeps a line's height when it is empty. */}
+      {"\u200b"}
+    </div>
   );
 }
 
@@ -330,7 +379,7 @@ export function CaptureModal() {
   const supabase = useMemo(() => createClient(), []);
   const queryClient = useQueryClient();
   const haptics = useHaptics();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [mac] = useState(isMac);
 
   // The prefill is seeded into state above and cleared here once, on mount.
@@ -541,7 +590,7 @@ export function CaptureModal() {
     );
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
@@ -565,9 +614,6 @@ export function CaptureModal() {
       ? `Save to ${destinationMeta(previewItems[0].destinationId).label}`
       : `Save ${previewItems.length} items`;
   })();
-  const LeadIcon = primary
-    ? destinationMeta(primary.destinationId).icon
-    : PenLine;
   const uncertain =
     previewItems?.length === 1 &&
     primary?.type === "unknown" &&
@@ -581,93 +627,126 @@ export function CaptureModal() {
       <Sheet
         isOpen={isCaptureModalOpen}
         onClose={() => setCaptureModalOpen(false)}
-        ariaLabel="Capture"
-        className="md:max-w-2xl"
-        bodyClassName="p-0 md:p-0"
-      >
-        <div className="relative w-full">
-          {/* Input row */}
-          <div className="flex items-center gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
-            <span
-              aria-hidden="true"
-              className={cn(
-                "relative flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-[var(--dur-base)]",
-                primary
-                  ? "bg-[var(--accent-dim)] text-[var(--accent-text)]"
-                  : "bg-[var(--surface-2)] text-[var(--text-3)]",
-              )}
-            >
-              <AnimatePresence mode="popLayout" initial={false}>
-                <m.span
-                  key={primary?.destinationId ?? "empty"}
-                  initial={{ opacity: 0, scale: 0.6, rotate: -12 }}
-                  animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                  exit={{ opacity: 0, scale: 0.6 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT }}
-                  className="flex"
-                >
-                  <UiIcon className="h-4 w-4" icon={LeadIcon} />
-                </m.span>
-              </AnimatePresence>
-            </span>
-            <input
-              ref={inputRef}
-              autoFocus
-              type="text"
-              inputMode="text"
-              autoComplete="off"
-              autoCapitalize="sentences"
-              autoCorrect="off"
-              aria-label="Capture"
-              aria-describedby="capture-preview-summary"
-              placeholder="Add a task, a thought, or where you put something"
-              className="text-title-sm min-w-0 flex-1 border-none bg-transparent font-medium text-[var(--text-1)] caret-[var(--accent)] outline-none placeholder:text-[var(--text-decorative)] disabled:opacity-60"
-              value={input}
-              onChange={(e) => handleInputChange(e.target.value)}
-              disabled={busy || reviewItems !== null}
-              onKeyDown={handleKeyDown}
-            />
-            {speech.supported && !busy && reviewItems === null && (
-              <button
-                type="button"
-                onClick={toggleSpeech}
-                aria-label={speech.listening ? "Stop listening" : "Speak"}
-                aria-pressed={speech.listening}
-                title={
-                  speech.listening
-                    ? "Stop listening"
-                    : "Speak instead of typing"
-                }
-                className={cn(
-                  "relative flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] focus-visible:outline-none",
-                  speech.listening
-                    ? "bg-[var(--accent)] text-[var(--text-on-accent)]"
-                    : "text-[var(--text-3)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]",
-                )}
+        title="What's on your mind?"
+        footer={
+          savedTo ? undefined : reviewItems ? (
+            <>
+              <Button
+                variant="ghost"
+                size="panel"
+                className="-ml-2.5 md:-ml-4"
+                onClick={() => {
+                  setReviewItems(null);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+                disabled={isSaving}
               >
-                {speech.listening && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 animate-ping rounded-full bg-[var(--accent)] opacity-30 motion-reduce:animate-none"
+                Back
+              </Button>
+              <Button
+                size="panel"
+                className="!px-6"
+                onClick={handleSaveReview}
+                disabled={isSaving}
+              >
+                {isSaving && (
+                  <UiIcon
+                    size={16}
+                    className="shrink-0 animate-spin"
+                    icon={Loader2}
                   />
                 )}
-                <UiIcon className="relative h-4 w-4" icon={Mic} />
-              </button>
-            )}
-            {hasText && !busy && reviewItems === null && !speech.listening && (
-              <button
-                type="button"
-                onClick={() => {
-                  handleInputChange("");
-                  inputRef.current?.focus();
-                }}
-                aria-label="Clear"
-                className="flex size-8 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)] focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] focus-visible:outline-none"
+                {isSaving ? "Saving…" : "Save"}
+              </Button>
+            </>
+          ) : (
+            <>
+              {speech.supported && !busy ? (
+                <button
+                  type="button"
+                  onClick={toggleSpeech}
+                  aria-label={speech.listening ? "Stop listening" : "Speak"}
+                  aria-pressed={speech.listening}
+                  title={
+                    speech.listening
+                      ? "Stop listening"
+                      : "Speak instead of typing"
+                  }
+                  className="chip relative max-md:!w-11 max-md:!px-0"
+                >
+                  {speech.listening && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 animate-ping rounded-full bg-[var(--text-1)] opacity-20 motion-reduce:animate-none"
+                    />
+                  )}
+                  <UiIcon className="relative size-[18px]" icon={Mic} />
+                  <span className="relative hidden md:inline">
+                    {speech.listening ? "Listening" : "Speak"}
+                  </span>
+                </button>
+              ) : (
+                <span />
+              )}
+              <Button
+                variant="ghost"
+                size="panel"
+                onClick={() => void openReview()}
+                disabled={!hasText || busy}
               >
-                <UiIcon className="h-4 w-4" icon={X} />
-              </button>
-            )}
-          </div>
+                Review first
+              </Button>
+              <Button
+                size="panel"
+                className="!px-5"
+                onClick={handleSave}
+                disabled={!hasText || busy}
+              >
+                {isSaving && (
+                  <UiIcon
+                    size={16}
+                    className="shrink-0 animate-spin"
+                    icon={Loader2}
+                  />
+                )}
+                {isSaving ? "Saving…" : primaryLabel}
+              </Button>
+            </>
+          )
+        }
+      >
+        <div className="panel-groups">
+          {!reviewItems && !savedTo && (
+            <div className="capture-line">
+              <Understood
+                text={input}
+                title={
+                  previewItems?.length === 1 ? previewItems[0].title : undefined
+                }
+              />
+              <textarea
+                ref={inputRef}
+                autoFocus
+                rows={1}
+                inputMode="text"
+                enterKeyHint="done"
+                autoComplete="off"
+                autoCapitalize="sentences"
+                autoCorrect="off"
+                aria-label="Capture"
+                aria-describedby="capture-preview-summary"
+                placeholder="A task, a thought, a place"
+                value={input}
+                // Enter saves, so the line is only ever one line; pasted
+                // breaks become spaces.
+                onChange={(e) =>
+                  handleInputChange(e.target.value.replace(/\s*\n\s*/g, " "))
+                }
+                disabled={busy}
+                onKeyDown={handleKeyDown}
+              />
+            </div>
+          )}
 
           <p
             id="capture-preview-summary"
@@ -680,18 +759,14 @@ export function CaptureModal() {
           </p>
 
           {/* Body: hint → live preview → review form → saved */}
-          <m.div
-            layout
-            transition={{ duration: 0.22, ease: EASE_OUT }}
-            className="overflow-hidden"
-          >
+          <div>
             {savedTo ? (
               <m.div
                 key="saved"
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.24, ease: EASE_OUT }}
-                className="flex items-center gap-3 px-5 py-6"
+                className="flex items-center gap-3 py-3"
               >
                 <m.span
                   initial={{ scale: 0.4 }}
@@ -709,7 +784,7 @@ export function CaptureModal() {
                 </span>
               </m.div>
             ) : reviewItems ? (
-              <div className="space-y-5 px-5 py-5">
+              <div className="panel-groups">
                 {reviewItems.map((item, index) => (
                   <div key={index} className="space-y-3">
                     <input
@@ -724,11 +799,10 @@ export function CaptureModal() {
                           handleSaveReview();
                         }
                       }}
-                      className="w-full rounded-[var(--radius-md)] border border-[var(--border-input)] bg-[var(--surface-input)] px-3 py-2 text-[length:var(--text-body)] font-medium text-[var(--text-1)] caret-[var(--accent)] outline-none focus:border-[var(--border-focus)]"
+                      className="input !font-medium"
                     />
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="space-y-3">
                       <DestinationPicker
-                        groupId={`review-${index}`}
                         value={item.destinationId}
                         onChange={(id) =>
                           setReviewItems((prev) =>
@@ -742,11 +816,8 @@ export function CaptureModal() {
                       />
                       {(item.destinationId === "do" ||
                         item.destinationId === "inbox") && (
-                        <label className="inline-flex h-8 items-center gap-2 rounded-full border border-[var(--border-subtle)] px-3 text-[length:var(--text-meta)] text-[var(--text-2)] focus-within:border-[var(--border-focus)]">
-                          <UiIcon
-                            className="h-3.5 w-3.5 text-[var(--text-3)]"
-                            icon={Calendar}
-                          />
+                        <label className="panel-field panel-field-sm">
+                          <UiIcon icon={Calendar} />
                           <span className="sr-only">Due</span>
                           <input
                             type="datetime-local"
@@ -767,11 +838,8 @@ export function CaptureModal() {
                         </label>
                       )}
                       {item.destinationId === "locations" && (
-                        <label className="inline-flex h-8 items-center gap-2 rounded-full border border-[var(--border-subtle)] px-3 text-[length:var(--text-meta)] text-[var(--text-2)] focus-within:border-[var(--border-focus)]">
-                          <UiIcon
-                            className="h-3.5 w-3.5 text-[var(--text-3)]"
-                            icon={Tag}
-                          />
+                        <label className="panel-field panel-field-sm">
+                          <UiIcon icon={Tag} />
                           <span className="sr-only">Item name</span>
                           <input
                             value={item.item_name || ""}
@@ -790,114 +858,56 @@ export function CaptureModal() {
                 ))}
               </div>
             ) : previewItems?.length ? (
-              <div className="space-y-4 px-5 py-4">
+              <div className="panel-groups">
                 {previewItems.map((item, index) => (
-                  <div key={index} className="space-y-2.5">
-                    {previewItems.length > 1 && (
-                      <p className="truncate text-[length:var(--text-ui)] font-medium text-[var(--text-1)]">
-                        {item.title}
+                  <div key={index} className="space-y-4">
+                    <div>
+                      <p className="panel-label truncate">
+                        {previewItems.length > 1 ? item.title : "It goes to"}
                       </p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2">
                       <DestinationPicker
-                        groupId={`preview-${index}`}
                         value={item.destinationId}
                         onChange={(id) => setDestination(index, id)}
                       />
-                      <ItemMeta item={item} />
                     </div>
+                    <ItemMeta
+                      item={item}
+                      onChangeDate={() => void openReview()}
+                    />
                   </div>
                 ))}
                 {uncertain && (
-                  <p className="text-[length:var(--text-meta)] text-[var(--text-3)]">
+                  <p className="text-[length:var(--text-md)] text-[var(--text-2)]">
                     Not sure where this belongs, so it goes to Inbox. Pick a
                     space to change that.
                   </p>
                 )}
               </div>
             ) : (
-              <p className="px-5 py-4 text-[length:var(--text-meta)] text-[var(--text-3)]">
-                Write it the way you&apos;d say it. Dates, repeats and where you
-                put things are picked up as you type.
-              </p>
+              <div className="space-y-4 text-[length:var(--text-md)] text-[var(--text-2)]">
+                <p>
+                  Write it the way you&apos;d say it. Dates, repeats and where
+                  you put things are picked up as you type.
+                </p>
+                <p
+                  className="hidden items-center gap-4 text-[length:var(--text-ui)] whitespace-nowrap md:flex"
+                  aria-hidden="true"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Kbd>↵</Kbd> save
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Kbd>⇧</Kbd>
+                    <Kbd>↵</Kbd> review
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Kbd>{mac ? "⌥" : "Alt"}</Kbd>
+                    <Kbd>1–4</Kbd> space
+                  </span>
+                </p>
+              </div>
             )}
-          </m.div>
-
-          {/* Action bar */}
-          {!savedTo && (
-            <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] px-5 py-3">
-              {reviewItems ? (
-                <>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setReviewItems(null);
-                      requestAnimationFrame(() => inputRef.current?.focus());
-                    }}
-                    disabled={isSaving}
-                  >
-                    Back
-                  </Button>
-                  <Button
-                    variant="primary"
-                    onClick={handleSaveReview}
-                    disabled={isSaving}
-                  >
-                    {isSaving && (
-                      <UiIcon
-                        size={14}
-                        className="shrink-0 animate-spin"
-                        icon={Loader2}
-                      />
-                    )}
-                    {isSaving ? "Saving…" : "Save"}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <div
-                    className="hidden items-center gap-3 text-[length:var(--text-meta)] whitespace-nowrap text-[var(--text-3)] md:flex"
-                    aria-hidden="true"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Kbd>↵</Kbd> save
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Kbd>⇧</Kbd>
-                      <Kbd>↵</Kbd> review
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Kbd>{mac ? "⌥" : "Alt"}</Kbd>
-                      <Kbd>1–4</Kbd> space
-                    </span>
-                  </div>
-                  <div className="ml-auto flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      onClick={() => void openReview()}
-                      disabled={!hasText || busy}
-                    >
-                      Review first
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={handleSave}
-                      disabled={!hasText || busy}
-                    >
-                      {isSaving && (
-                        <UiIcon
-                          size={14}
-                          className="shrink-0 animate-spin"
-                          icon={Loader2}
-                        />
-                      )}
-                      {isSaving ? "Saving…" : primaryLabel}
-                    </Button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+          </div>
         </div>
       </Sheet>
     </ModalErrorBoundary>

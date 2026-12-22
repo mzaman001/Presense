@@ -10,7 +10,7 @@ import {
   HelpCircle,
   Hourglass,
   Layers,
-  Meh,
+  Play,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
@@ -27,7 +27,6 @@ import {
 } from "@/lib/task-cache";
 import { freshStartPatch, keepAsIsPatch, notNowPatch } from "@/lib/stuck-tasks";
 import { moveItemToTrashPatch, restoreItemPatch } from "@/lib/item-lifecycle";
-import { cn } from "@/lib/utils";
 
 type Reason =
   "too_big" | "unclear" | "boring" | "dread" | "dont_want" | "waiting";
@@ -39,47 +38,67 @@ type Reason =
  * ("I don't really want to"), which call for dropping or reframing the
  * task rather than a timer.
  */
-const REASONS: { id: Reason; label: string; hint: string; icon: LucideIcon }[] =
-  [
-    {
-      id: "too_big",
-      label: "It's too big",
-      hint: "Break it into small steps",
-      icon: Layers,
-    },
-    {
-      id: "unclear",
-      label: "It's unclear",
-      hint: "Pin down what done looks like",
-      icon: HelpCircle,
-    },
-    {
-      id: "boring",
-      label: "It's boring",
-      hint: "A short timer and it's over",
-      icon: Meh,
-    },
-    {
-      id: "dread",
-      label: "I'm dreading it",
-      hint: "Start with a rough first go",
-      icon: Frown,
-    },
-    {
-      id: "dont_want",
-      label: "I don't really want to",
-      hint: "Drop it, park it, or remember why",
-      icon: CloudSun,
-    },
-    {
-      id: "waiting",
-      label: "I'm waiting on something",
-      hint: "Park it until you can act",
-      icon: Hourglass,
-    },
-  ];
+const REASONS: {
+  id: Reason;
+  label: string;
+  hint: string;
+  /** The button once it's picked. */
+  next: string;
+  icon: LucideIcon;
+  color: string;
+}[] = [
+  {
+    id: "too_big",
+    label: "It's too big",
+    hint: "Break off a small piece",
+    next: "Break it down",
+    icon: Layers,
+    color: "var(--cat-work)",
+  },
+  {
+    id: "unclear",
+    label: "It's unclear",
+    hint: "Say what done looks like",
+    next: "Describe done",
+    icon: HelpCircle,
+    color: "var(--cat-personal)",
+  },
+  {
+    id: "boring",
+    label: "It's boring",
+    hint: "Five minutes, then stop",
+    next: "Start 5 min",
+    icon: Clock3,
+    color: "var(--cat-errand)",
+  },
+  {
+    id: "dread",
+    label: "I'm dreading it",
+    hint: "Aim for a bad first version",
+    next: "Start rough",
+    icon: Frown,
+    color: "var(--cat-study)",
+  },
+  {
+    id: "dont_want",
+    label: "I don't want to",
+    hint: "Let it go, or say why not",
+    next: "Decide now",
+    icon: CloudSun,
+    color: "var(--cat-health)",
+  },
+  {
+    id: "waiting",
+    label: "I'm waiting",
+    hint: "Park it until then",
+    next: "Park it",
+    icon: Hourglass,
+    color: "var(--cat-work)",
+  },
+];
 
-const inputClass = "input w-full !text-[length:var(--text-body)]";
+const FORM_ID = "stuck-form";
+const introClass = "text-[length:var(--text-md)] text-[var(--text-2)]";
 
 function Field({
   label,
@@ -89,10 +108,8 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="block space-y-1.5">
-      <span className="text-[length:var(--text-ui)] font-medium text-[var(--text-2)]">
-        {label}
-      </span>
+    <label className="block">
+      <span className="field-label">{label}</span>
       {children}
     </label>
   );
@@ -101,8 +118,8 @@ function Field({
 /**
  * "What's in the way?" for a task that keeps getting put off. It asks
  * rather than nags: one question, a small concrete fix for the answer, and
- * "Not now" / "Keep as is" always there with equal weight. Nothing here
- * counts or mentions how often the task was deferred.
+ * "Not now" / "Keep as is" always there. It says how often the task has
+ * moved once, as a fact about the task, never as a tally on the person.
  */
 export function StuckTaskHelp() {
   // Separate selectors: one returning a fresh object each time would
@@ -141,6 +158,8 @@ function StuckTaskHelpSheet({
   const supabase = useMemo(() => createClient(), []);
   const queryClient = useQueryClient();
   const markMutation = useAppStore((s) => s.markMutation);
+  const [picked, setPicked] = useState<Reason | null>(null);
+  // The picked reason's own form, once the main button is pressed.
   const [reason, setReason] = useState<Reason | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -220,38 +239,39 @@ function StuckTaskHelpSheet({
     });
   };
 
+  const pickedReason = REASONS.find((r) => r.id === picked);
+  const next = async () => {
+    // Boring needs no form: a short timer is the whole answer.
+    if (picked !== "boring") return setReason(picked);
+    if (await save(freshStartPatch())) {
+      onClose();
+      onStartTimer(5);
+    }
+  };
+
   const body = (() => {
     switch (reason) {
       case null:
         return (
-          <div className="space-y-4">
-            <p className="text-[length:var(--text-body)] text-[var(--text-3)]">
-              This one keeps getting moved. That usually means something about
-              it is in the way. Pick what fits.
-            </p>
-            <div className="grid gap-2">
-              {REASONS.map(({ id, label, hint, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setReason(id)}
-                  className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
-                >
-                  <Icon
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-[var(--accent-text)]"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-[length:var(--text-body)] font-medium text-[var(--text-1)]">
-                      {label}
-                    </span>
-                    <span className="block text-[length:var(--text-ui)] text-[var(--text-3)]">
-                      {hint}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
+          <div className="panel-choices" role="group" aria-label="Reasons">
+            {REASONS.map(({ id, label, hint, icon: Icon, color }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={picked === id}
+                onClick={() => setPicked(id)}
+                className="panel-choice"
+                style={{ "--k": color } as React.CSSProperties}
+              >
+                <span className="icon-chip">
+                  <Icon aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <b>{label}</b>
+                  <small>{hint}</small>
+                </span>
+              </button>
+            ))}
           </div>
         );
 
@@ -259,7 +279,8 @@ function StuckTaskHelpSheet({
         const filled = steps.map((s) => s.trim()).filter(Boolean);
         return (
           <form
-            className="space-y-3"
+            id={FORM_ID}
+            className="panel-groups"
             onSubmit={(e) => {
               e.preventDefault();
               if (!filled.length) return;
@@ -277,14 +298,14 @@ function StuckTaskHelpSheet({
               );
             }}
           >
-            <p className="text-[length:var(--text-body)] text-[var(--text-3)]">
+            <p className={introClass}>
               Just the next one to three steps, each small enough to start
               without thinking. Only the first one has to be clear.
             </p>
             {steps.map((value, i) => (
               <Field key={i} label={`Step ${i + 1}${i ? " (optional)" : ""}`}>
                 <input
-                  className={inputClass}
+                  className="input"
                   value={value}
                   autoFocus={i === 0}
                   maxLength={200}
@@ -296,13 +317,6 @@ function StuckTaskHelpSheet({
                 />
               </Field>
             ))}
-            <Button
-              type="submit"
-              disabled={!filled.length || saving}
-              className="w-full"
-            >
-              Save steps
-            </Button>
           </form>
         );
       }
@@ -310,7 +324,8 @@ function StuckTaskHelpSheet({
       case "unclear":
         return (
           <form
-            className="space-y-3"
+            id={FORM_ID}
+            className="panel-groups"
             onSubmit={(e) => {
               e.preventDefault();
               if (!doneLooksLike.trim()) return;
@@ -325,7 +340,7 @@ function StuckTaskHelpSheet({
           >
             <Field label="What does done look like?">
               <input
-                className={inputClass}
+                className="input"
                 autoFocus
                 maxLength={300}
                 value={doneLooksLike}
@@ -335,50 +350,24 @@ function StuckTaskHelpSheet({
             </Field>
             <Field label="What would you need to find out first? (optional)">
               <input
-                className={inputClass}
+                className="input"
                 maxLength={200}
                 value={firstStep}
                 onChange={(e) => setFirstStep(e.target.value)}
                 placeholder="e.g. Find out which form they need"
               />
             </Field>
-            <Button
-              type="submit"
-              disabled={!doneLooksLike.trim() || saving}
-              className="w-full"
-            >
-              Save
-            </Button>
           </form>
         );
 
       case "boring":
-        return (
-          <div className="space-y-3">
-            <p className="text-[length:var(--text-body)] text-[var(--text-3)]">
-              Boring tasks shrink when they have an end. Give it five minutes,
-              then stop or keep going. Music or a favourite drink alongside can
-              help.
-            </p>
-            <Button
-              className="w-full"
-              disabled={saving}
-              onClick={async () => {
-                if (await save(freshStartPatch())) {
-                  onClose();
-                  onStartTimer(5);
-                }
-              }}
-            >
-              <Clock3 aria-hidden="true" className="size-4" /> Start 5 minutes
-            </Button>
-          </div>
-        );
+        return null;
 
       case "dread":
         return (
           <form
-            className="space-y-3"
+            id={FORM_ID}
+            className="panel-groups"
             onSubmit={async (e) => {
               e.preventDefault();
               const step = roughStart.trim();
@@ -393,35 +382,33 @@ function StuckTaskHelpSheet({
               }
             }}
           >
-            <p className="text-[length:var(--text-body)] text-[var(--text-3)]">
+            <p className={introClass}>
               The dread is usually worse than the task. Aim for a bad version in
               two minutes. Nobody sees it, and it&apos;s easier to fix something
               than to start from nothing.
             </p>
             <Field label="Your first step">
               <input
-                className={inputClass}
+                className="input"
                 maxLength={200}
                 value={roughStart}
                 onChange={(e) => setRoughStart(e.target.value)}
               />
             </Field>
-            <Button type="submit" disabled={saving} className="w-full">
-              <Clock3 aria-hidden="true" className="size-4" /> Start 2 minutes
-            </Button>
           </form>
         );
 
       case "dont_want":
         return (
-          <div className="space-y-4">
-            <p className="text-[length:var(--text-body)] text-[var(--text-3)]">
+          <div className="panel-groups">
+            <p className={introClass}>
               Not everything on the list has to happen. Deciding is progress
               too.
             </p>
             <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="secondary"
+                className="!h-12 !rounded-[15px]"
                 disabled={saving}
                 onClick={() => void letGo()}
               >
@@ -429,6 +416,7 @@ function StuckTaskHelpSheet({
               </Button>
               <Button
                 variant="secondary"
+                className="!h-12 !rounded-[15px]"
                 disabled={saving}
                 onClick={() =>
                   void fix(
@@ -441,7 +429,7 @@ function StuckTaskHelpSheet({
               </Button>
             </div>
             <form
-              className="space-y-2"
+              id={FORM_ID}
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!why.trim()) return;
@@ -453,21 +441,13 @@ function StuckTaskHelpSheet({
             >
               <Field label="Or keep it, and note why it matters">
                 <input
-                  className={inputClass}
+                  className="input"
                   maxLength={300}
                   value={why}
                   onChange={(e) => setWhy(e.target.value)}
                   placeholder="e.g. so the landlord returns the deposit"
                 />
               </Field>
-              <Button
-                type="submit"
-                variant="secondary"
-                disabled={!why.trim() || saving}
-                className="w-full"
-              >
-                Keep it
-              </Button>
             </form>
           </div>
         );
@@ -475,7 +455,8 @@ function StuckTaskHelpSheet({
       case "waiting":
         return (
           <form
-            className="space-y-3"
+            id={FORM_ID}
+            className="panel-groups"
             onSubmit={(e) => {
               e.preventDefault();
               const [y, mo, d] = followUp.split("-").map(Number);
@@ -493,7 +474,7 @@ function StuckTaskHelpSheet({
           >
             <Field label="What are you waiting on? (optional)">
               <input
-                className={inputClass}
+                className="input"
                 autoFocus
                 maxLength={200}
                 value={waitingOn}
@@ -504,67 +485,98 @@ function StuckTaskHelpSheet({
             <Field label="Bring it back on">
               <input
                 type="date"
-                className={inputClass}
+                className="input"
                 value={followUp}
                 min={new Date().toLocaleDateString("en-CA")}
                 onChange={(e) => e.target.value && setFollowUp(e.target.value)}
               />
             </Field>
-            <Button type="submit" disabled={saving} className="w-full">
-              Park it
-            </Button>
           </form>
         );
     }
   })();
+
+  // The primary button for the open form: its label, and whether it's ready.
+  const submit: Record<Reason, [label: string, ready: boolean]> = {
+    too_big: ["Save steps", steps.some((s) => s.trim())],
+    unclear: ["Save", Boolean(doneLooksLike.trim())],
+    boring: ["Start 5 min", true],
+    dread: ["Start 2 minutes", true],
+    dont_want: ["Keep it", Boolean(why.trim())],
+    waiting: ["Park it", true],
+  };
+  const times =
+    (task.defer_count ?? 0) > 1 ? `${task.defer_count} times` : "again";
 
   return (
     <Sheet
       isOpen
       onClose={onClose}
       title="What's in the way?"
+      subtitle={
+        reason
+          ? task.title
+          : `“${task.title}” has moved ${times}. That usually says something about the task, not about you.`
+      }
       footer={
-        <div className="flex items-center gap-2">
-          {reason ? (
+        reason ? (
+          <>
             <Button
               variant="ghost"
+              size="panel"
               onClick={() => setReason(null)}
-              className="-ml-2"
+              className="-ml-2.5 md:-ml-4"
             >
               <ChevronLeft aria-hidden="true" className="size-4" /> Back
             </Button>
-          ) : (
+            <Button
+              type="submit"
+              form={FORM_ID}
+              size="panel"
+              disabled={!submit[reason][1] || saving}
+              className="!px-6"
+            >
+              {reason === "dread" && (
+                <Play aria-hidden="true" className="size-4" />
+              )}
+              {submit[reason][0]}
+            </Button>
+          </>
+        ) : (
+          <>
             <Button
               variant="ghost"
+              size="panel"
+              disabled={saving}
+              onClick={async () => {
+                if (await save(notNowPatch(task))) onClose();
+              }}
+              className="-ml-2.5 md:-ml-4"
+            >
+              Not now
+            </Button>
+            <Button
+              variant="ghost"
+              size="panel"
               disabled={saving}
               onClick={async () => {
                 if (await save(keepAsIsPatch())) onClose();
               }}
-              className="-ml-2"
             >
               Keep as is
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            disabled={saving}
-            onClick={async () => {
-              if (await save(notNowPatch(task))) onClose();
-            }}
-            className="ml-auto"
-          >
-            Not now
-          </Button>
-        </div>
+            <Button
+              size="panel"
+              disabled={!picked || saving}
+              onClick={() => void next()}
+              className="!px-4 md:!px-5"
+            >
+              {pickedReason?.next ?? "Next"}
+            </Button>
+          </>
+        )
       }
     >
-      <p
-        className={cn(
-          "font-heading mb-4 line-clamp-2 text-[length:var(--text-title-md)] text-[var(--text-1)]",
-        )}
-      >
-        {task.title}
-      </p>
       {body}
     </Sheet>
   );

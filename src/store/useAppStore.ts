@@ -40,6 +40,8 @@ export interface ActiveTimer {
   firstStep?: string | null;
   /** Length to preselect, in minutes (e.g. 2 for "ugly first version"). */
   minutes?: number;
+  /** Start counting at once, without the "ready" step (Home's Start). */
+  autoStart?: boolean;
 }
 
 interface AppState {
@@ -60,6 +62,9 @@ interface AppState {
   updateUserSetting: (key: string, value: unknown) => void;
   activeTimer: ActiveTimer | null;
   setActiveTimer: (timer: ActiveTimer | null) => void;
+  /** Goes up each time something asks for the running session's full view. */
+  timerOpenRequests: number;
+  openRunningTimer: () => void;
   /** The task the stuck-task help ("What's in the way?") is open for. */
   stuckHelpTask: TaskRecord | null;
   setStuckHelpTask: (task: TaskRecord | null) => void;
@@ -99,6 +104,9 @@ const store = createStore<AppState>()((set) => ({
     set((state) => ({ userSettings: { ...state.userSettings, [key]: value } })),
   activeTimer: null,
   setActiveTimer: (timer) => set({ activeTimer: timer }),
+  timerOpenRequests: 0,
+  openRunningTimer: () =>
+    set((s) => ({ timerOpenRequests: s.timerOpenRequests + 1 })),
   stuckHelpTask: null,
   setStuckHelpTask: (task) => set({ stuckHelpTask: task }),
 

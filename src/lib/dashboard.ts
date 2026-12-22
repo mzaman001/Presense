@@ -33,8 +33,7 @@ const RITUAL_DAYS = 8; // 7 days, plus one for the widest UTC offset
 export interface DashboardRows {
   tasks: TaskRecord[];
   inboxItems: TaskRecord[];
-  /** Exact counts: the lists below are capped, so their lengths aren't. */
-  threadsCount: number;
+  /** Exact count: the task list is capped, so its length isn't. */
   activeTasksTotal: number;
   recentDone: TaskRecord[];
   recentSessions: Pick<
@@ -42,7 +41,6 @@ export interface DashboardRows {
     "completed_at" | "duration_minutes"
   >[];
   ritualCompletedAt: string[];
-  locationsCount: number;
 }
 
 export async function fetchDashboardRows(
@@ -55,91 +53,62 @@ export async function fetchDashboardRows(
 
   // INFRA-18: explicit user_id filters so the planner can use the
   // per-user indexes rather than relying on the RLS predicate alone.
-  const [
-    tasks,
-    inbox,
-    threads,
-    done,
-    sessions,
-    rituals,
-    locations,
-    activeTasks,
-  ] = await Promise.all([
-    supabase
-      .from("items")
-      .select("*")
-      .eq("user_id", userId)
-      .in("status", ["active", "overdue"])
-      .range(0, ACTIVE_TASK_LIMIT - 1),
-    supabase
-      .from("items")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("status", "inbox")
-      .range(0, 99),
-    // Count only, and only open threads: this read every thread (trashed
-    // and archived too) and the tile counted the rows, up to 100.
-    supabase
-      .from("threads")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("status", "active"),
-    supabase
-      .from("items")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("status", "done")
-      .gte("completed_at", historyStart.toISOString())
-      .order("completed_at", { ascending: false })
-      .range(0, 299),
-    supabase
-      .from("session_logs")
-      .select("completed_at, duration_minutes")
-      .eq("user_id", userId)
-      .eq("type", "work")
-      .gte("completed_at", historyStart.toISOString())
-      .range(0, 299),
-    supabase
-      .from("ritual_logs")
-      .select("completed_at")
-      .eq("user_id", userId)
-      .eq("ritual_type", "morning")
-      .gte("completed_at", ritualStart.toISOString())
-      .range(0, 199),
-    // Count only: the tile needs a number, not the rows.
-    supabase
-      .from("locations")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .is("deleted_at", null),
-    // The task list above stops at 100; this is the real number.
-    supabase
-      .from("items")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .in("status", ["active", "overdue"]),
-  ]);
+  const [tasks, inbox, done, sessions, rituals, activeTasks] =
+    await Promise.all([
+      supabase
+        .from("items")
+        .select("*")
+        .eq("user_id", userId)
+        .in("status", ["active", "overdue"])
+        .range(0, ACTIVE_TASK_LIMIT - 1),
+      supabase
+        .from("items")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("status", "inbox")
+        .range(0, 99),
+      supabase
+        .from("items")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("status", "done")
+        .gte("completed_at", historyStart.toISOString())
+        .order("completed_at", { ascending: false })
+        .range(0, 299),
+      supabase
+        .from("session_logs")
+        .select("completed_at, duration_minutes")
+        .eq("user_id", userId)
+        .eq("type", "work")
+        .gte("completed_at", historyStart.toISOString())
+        .range(0, 299),
+      supabase
+        .from("ritual_logs")
+        .select("completed_at")
+        .eq("user_id", userId)
+        .eq("ritual_type", "morning")
+        .gte("completed_at", ritualStart.toISOString())
+        .range(0, 199),
+      // The task list above stops at 100; this is the real number.
+      supabase
+        .from("items")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .in("status", ["active", "overdue"]),
+    ]);
 
-  const firstError = [
-    tasks,
-    inbox,
-    threads,
-    done,
-    sessions,
-    rituals,
-    activeTasks,
-  ].find((res) => res.error)?.error;
+  const firstError = [tasks, inbox, done, sessions, rituals, activeTasks].find(
+    (res) => res.error,
+  )?.error;
   if (firstError) throw firstError;
 
   return {
     tasks: tasks.data ?? [],
     inboxItems: inbox.data ?? [],
-    threadsCount: threads.count ?? 0,
     activeTasksTotal: activeTasks.count ?? 0,
     recentDone: done.data ?? [],
     recentSessions: sessions.data ?? [],
     ritualCompletedAt: (rituals.data ?? []).map((r) => r.completed_at),
-    locationsCount: locations.count ?? 0,
   };
 }
 
@@ -216,6 +185,13 @@ export function summarizeDashboard(rows: DashboardRows, clock: Clock) {
     dayCounts[weekdayIndexIn(new Date(task.completed_at!), zone)]++;
   }
 
+  // What each day held: tasks finished plus focus sessions.
+  const dayEffort = [...dayCounts];
+  for (const session of sessionsThisWeek) {
+    if (session.completed_at)
+      dayEffort[weekdayIndexIn(new Date(session.completed_at), zone)]++;
+  }
+
   return {
     tasks: upNext,
     // The list's length (snoozed tasks left out, updated optimistically as
@@ -225,7 +201,6 @@ export function summarizeDashboard(rows: DashboardRows, clock: Clock) {
         ? rows.activeTasksTotal
         : upNext.length,
     inboxItems: rows.inboxItems,
-    threadsCount: rows.threadsCount,
     doneTasks,
     pomodorosThisWeek: sessionsThisWeek.length,
     doneTasksLastWeek,
@@ -236,8 +211,9 @@ export function summarizeDashboard(rows: DashboardRows, clock: Clock) {
       ),
     ),
     dayCounts,
+    dayEffort,
+    todayIndex: weekdayIndexIn(new Date(now), zone),
     plannedDays: plannedDaysIn(rows, clock),
-    locationsCount: rows.locationsCount,
   };
 }
 

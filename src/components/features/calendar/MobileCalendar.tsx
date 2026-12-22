@@ -17,7 +17,7 @@ import {
 } from "date-fns";
 import { Plus } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
-import { resolveCategoryColor } from "@/lib/constants";
+import { categoryInk } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { Task } from "@/types/calendar";
 import { isDateOnly } from "@/lib/date-only";
@@ -78,8 +78,7 @@ export function MobileCalendar({
   }, [tasks]);
 
   const tasksOn = (day: Date) => byDay.get(format(day, "yyyy-MM-dd")) ?? [];
-  const colorOf = (t: Task) =>
-    resolveCategoryColor(t.category, categoryColors, "var(--text-3)");
+  const colorOf = (t: Task) => categoryInk(t.category, categoryColors);
 
   const weekDays = eachDayOfInterval({
     start: startOfWeek(currentDate, WEEK_OPTS),
