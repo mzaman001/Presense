@@ -11,27 +11,12 @@
 // nearer hill stops hiding it.
 
 import fs from "node:fs";
+import { groundOf, ridgePath, ridgesOf } from "./hills.mjs";
 
 const SEED = 7.4;
-const STEP = 12;
-
-const shape = (u, seed) =>
-  Math.sin(u * 2.1) * 0.5 +
-  Math.sin(u * 4.7 + seed) * 0.27 -
-  Math.abs(Math.sin(u * 7.9 + seed * 2)) * 0.3 +
-  Math.sin(u * 23 + seed) * 0.03;
-
 function draw({ width, height, bleed, zoom, boost, drop, summit, sway, foot }) {
-  const ridges = [
-    { y: height - 84 - drop, a: 62 * boost, f: 4.6, seed: SEED },
-    { y: height - 54 - drop * 0.7, a: 50, f: 5.3, seed: SEED + 2.3 },
-    { y: height - 26 - drop * 0.4, a: 30, f: 4.8, seed: SEED + 5.1 },
-  ];
-  const ground = ridges.map(
-    ({ y, a, f, seed }) =>
-      (x) =>
-        y + a * shape((x / width) * f * zoom + seed, seed),
-  );
+  const ridges = ridgesOf({ height, seed: SEED, boost, drop });
+  const ground = groundOf(ridges, width, zoom);
 
   let px = width * summit[0];
   for (let x = px; x <= width * summit[1]; x += 1)
@@ -45,16 +30,7 @@ function draw({ width, height, bleed, zoom, boost, drop, summit, sway, foot }) {
     return away < width * 0.12 ? y : Math.max(y, py + 14);
   };
   const crests = [back, ground[1], ground[2]];
-  const paths = crests.map((at) => {
-    let last = Math.round(at(-bleed));
-    let d = `M${-bleed} ${last}`;
-    for (let x = -bleed + STEP; x < width + bleed + STEP; x += STEP) {
-      const next = Math.round(at(x));
-      d += `l${STEP} ${next - last}`;
-      last = next;
-    }
-    return `${d}V${height}H${-bleed}Z`;
-  });
+  const paths = crests.map((at) => ridgePath(at, { width, height, bleed }));
 
   const legs = [];
   const leg = (n, y0, y1, xa, xb, bends, steps) => {

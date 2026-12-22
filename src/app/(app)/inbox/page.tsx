@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import * as Sentry from "@sentry/nextjs";
-import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase-server";
 import { fetchInboxItems } from "@/lib/inbox-items";
-import { Icon as UiIcon } from "@/components/ui/Icon";
-import { InboxView } from "./InboxView";
+import { ContextualTip } from "@/components/ui/ContextualTip";
+import { InboxSummary } from "./InboxSummary";
+import { InboxLoading, InboxView } from "./InboxView";
 
 /**
  * Not awaited: the page returns at once and the items stream in, so a
@@ -27,18 +27,22 @@ async function loadInbox() {
 }
 
 export default function InboxPage() {
+  const items = loadInbox();
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center py-20">
-          <UiIcon
-            className="h-6 w-6 animate-spin text-[var(--color-text-3)]"
-            icon={Loader2}
-          />
-        </div>
-      }
-    >
-      <InboxView itemsPromise={loadInbox()} />
-    </Suspense>
+    <>
+      <Suspense fallback={<p className="inbox-count" />}>
+        <InboxSummary itemsPromise={items} />
+      </Suspense>
+      {/* Outside the boundaries: it's the page's largest text, and it doesn't
+          wait for the thoughts. */}
+      <ContextualTip
+        id="inbox_space"
+        title="Capture now, sort later"
+        description="Put anything here without deciding what it is. Later, send each thought to Do, Think or Remember."
+      />
+      <Suspense fallback={<InboxLoading />}>
+        <InboxView itemsPromise={items} />
+      </Suspense>
+    </>
   );
 }
