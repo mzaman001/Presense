@@ -1,4 +1,3 @@
-import { AmbientBackground } from "@/components/layout/AmbientBackground";
 import { Sidebar, BottomNav } from "@/components/layout/Navigation";
 import { MobileDrawer } from "@/components/layout/MobileDrawer";
 import { MobileTopBar } from "@/components/layout/MobileTopBar";
@@ -136,7 +135,6 @@ export default async function AppLayout({
                 <CaptureShortcut />
               </Suspense>
               <UpdatePrompt />
-              <AmbientBackground />
               {/* Progressive hydration: React hydrates each Suspense
                   boundary as its own task instead of the whole shell in one
                   long one, and hydrates the page first. These never suspend,

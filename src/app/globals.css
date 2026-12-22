@@ -159,16 +159,15 @@
      250 a dialog raised above the timer · 9999 toasts & skip link. */
 
   /* === BACKGROUND SYSTEM — "sunset" (dark) ===
-     Dusk, not night: a plum-leaning near-black so the ember accent and
-     the horizon glow (.atmosphere) read as the last light of the day. */
+     Dusk, not night: a plum-leaning near-black. It is the whole page
+     background, flat: no gradient or glow behind the pages. */
   --bg-base: #141118;
   --bg-elevated: #1c1820;
   --bg-overlay: rgba(14, 11, 16, 0.72);
 
   /* === SURFACE SYSTEM — flat, no blur ===
      Opaque on purpose: these are white at 3/5/7% pre-composited over
-     --bg-base. As rgba they let the .atmosphere glow tint every card, the
-     calendar and the controls. Hover/active stay translucent: they are
+     --bg-base, so the landscape never shows through a card. Hover/active stay translucent: they are
      momentary overlays that stack on top of a surface. */
   --surface-1: #1b181f;
   --surface-2: #201d24;
@@ -218,19 +217,6 @@
   --accent-glow: rgba(227, 135, 95, 0.22);
   --accent-border: rgba(227, 135, 95, 0.36);
   --accent-text: #eb9a76;
-
-  /* === SKY — the horizon behind every page ===
-     A real sky, not a glow: a vertical fall from the upper sky to a warm
-     horizon at the bottom edge. Dark mode is dusk just after sunset —
-     violet overhead, a rose band, ember where the sun went down. Static
-     gradients on one fixed layer (.atmosphere): one paint, no blur, no
-     animation. Alphas are capped so muted text on the page background
-     still clears 4.5:1 at the brightest point (measured: text-muted
-     4.6:1 at the horizon, 5.1:1 under the violet). */
-  --sky-top: rgba(92, 70, 150, 0.16); /* violet, upper sky */
-  --sky-rose: rgba(176, 88, 120, 0.06); /* rose band above the horizon */
-  --sky-horizon: rgba(232, 124, 84, 0.1); /* ember, the horizon */
-  --sky-sun: rgba(245, 160, 105, 0.06); /* where the sun went down */
 
   /* The brush line that crosses out a finished task (.task-title-strike),
      painted in --text-3. A data URI can't read currentColor, hence one per
@@ -546,10 +532,6 @@
   /* Sunrise: the same sky at first light — soft lilac overhead, a peach
      band, apricot and gold where the sun is coming up. Measured on the
      brightest point: text-muted 4.6:1, accent text 4.7:1. */
-  --sky-top: rgba(214, 200, 232, 0.22);
-  --sky-rose: rgba(250, 196, 180, 0.1);
-  --sky-horizon: rgba(255, 170, 110, 0.18);
-  --sky-sun: rgba(255, 196, 120, 0.14);
   --strike-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath fill='rgba(34,28,24,0.68)' d='M2 6.4C8 4.6 30 3.9 70 3.6C110 3.3 150 3.9 184 3C192 2.8 198 3.1 199.5 3.6C200 4.4 196 4.9 190 5.2C160 6.3 120 6.9 80 6.9C50 7 25 7.6 6 8C2.5 8.1.8 7.2 2 6.4Z'/%3E%3C/svg%3E");
 
   --skeleton-base: rgba(90, 58, 40, 0.05);
@@ -3635,35 +3617,8 @@ html[data-density="compact"] .thread-row-wrapper p.text-sm {
 }
 
 /* ============================================================
-   CALM LAYER — atmosphere, selection, focus, press feedback
+   CALM LAYER — selection, focus, press feedback
    ============================================================ */
-
-/* The sky. Rendered once by <AmbientBackground/> as a fixed layer behind
-   the app. Three static gradients, back to front: the upper sky fading
-   down into a rose band, the broad horizon glow, and the brighter point
-   where the sun sits. No filter, no animation, no scroll listener — it
-   costs a single paint and never janks. Colours come from --sky-*. */
-.atmosphere {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  /* Its own compositor layer, rastered once: scrolling, the sidebar
-     sliding over it, and dialogs opening never repaint the gradients. */
-  will-change: transform;
-  contain: strict;
-  background:
-    radial-gradient(55% 20% at 50% 100%, var(--sky-sun), transparent 100%),
-    radial-gradient(130% 50% at 50% 100%, var(--sky-horizon), transparent 75%),
-    linear-gradient(
-      to bottom,
-      var(--sky-top) 0%,
-      transparent 40%,
-      transparent 55%,
-      var(--sky-rose) 100%
-    );
-  transition: opacity var(--dur-very-slow) var(--ease-out);
-}
 
 /* Changing mode (applyDocumentTheme in lib/theme.ts): one view
    transition that crossfades the old theme into the new. Opacity only, so
@@ -3908,24 +3863,11 @@ p {
   padding: 12%;
 }
 .onb-swatch-light {
-  background:
-    radial-gradient(
-      110% 60% at 50% 115%,
-      rgba(255, 170, 110, 0.55),
-      transparent 75%
-    ),
-    linear-gradient(to bottom, rgba(214, 200, 232, 0.5), transparent 55%),
-    #f7f2ec;
+  background: #f7f2ec;
   --swatch-line: rgba(45, 30, 25, 0.22);
 }
 .onb-swatch-dark {
-  background:
-    radial-gradient(
-      90% 70% at 50% 115%,
-      rgba(227, 120, 82, 0.5),
-      transparent 70%
-    ),
-    linear-gradient(to bottom, rgba(92, 70, 150, 0.4), transparent 55%), #141118;
+  background: #141118;
   --swatch-line: rgba(244, 237, 228, 0.26);
 }
 .onb-swatch-system {

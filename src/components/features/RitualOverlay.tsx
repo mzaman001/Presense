@@ -1039,17 +1039,6 @@ export function RitualOverlay({
           transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
           className="modal relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[var(--sheet-radius)] rounded-b-none md:max-h-[86vh] md:max-w-[520px] md:rounded-[var(--radius-xl)]"
         >
-          {/* First light (or last light) along the top of the panel. */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-40"
-            style={{
-              background: isMorning
-                ? "radial-gradient(70% 70% at 50% -30%, var(--sky-sun), transparent 70%), radial-gradient(120% 100% at 50% -30%, var(--sky-horizon), transparent 70%)"
-                : "radial-gradient(120% 100% at 50% -30%, var(--sky-top), transparent 70%)",
-            }}
-          />
-
           {/* ── Header ─────────────────────────────────────────── */}
           <header className="relative shrink-0 px-6 pt-5 pb-5 md:pt-6">
             <div className="mb-5 flex items-center justify-between gap-3">
