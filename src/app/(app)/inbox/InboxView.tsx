@@ -1,393 +1,303 @@
 "use client";
 
+import { useMemo, type CSSProperties, type Ref } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  routeInboxItem as sendInboxItem,
-  type InboxSpace,
-} from "@/lib/inbox-route";
-import { createPortal } from "react-dom";
-import { useUserId } from "@/components/providers/SessionProvider";
-import React, { use, useState, useMemo, useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase";
-import {
-  Loader2,
-  FolderInput,
-  CheckCircle2,
-  MessageSquare,
-  Brain,
-  X,
-  Trash2,
-} from "lucide-react";
-import { PageHeader } from "@/components/ui/PageHeader";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { ContextualTip } from "@/components/ui/ContextualTip";
-import { swipeDirection } from "@/lib/swipe";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+  AnimatePresence,
+  animate,
+  m,
+  useMotionValue,
+  useTransform,
+  type PanInfo,
+} from "framer-motion";
+import { Brain, Check, MessageSquare, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useUserId } from "@/components/providers/SessionProvider";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Enso } from "@/components/ui/Enso";
+import { Icon as UiIcon } from "@/components/ui/Icon";
 import { useRealtime } from "@/hooks/useRealtime";
-import { m, useMotionValue, useTransform, animate } from "framer-motion";
+import { friendlyError } from "@/lib/friendly-error";
+import type { InboxItem } from "@/lib/inbox-items";
+import { routeInboxItem, type InboxSpace } from "@/lib/inbox-route";
 // INFRA-19: all status writes on entity tables go through item-lifecycle.ts
 import { moveItemToTrashPatch, restoreItemPatch } from "@/lib/item-lifecycle";
-import { Button } from "@/components/ui/button";
-import { Icon as UiIcon } from "@/components/ui/Icon";
+import { createClient } from "@/lib/supabase";
+import { swipeDirection } from "@/lib/swipe";
+import { useInboxItems, type InboxItemsPromise } from "./useInboxItems";
 
-import { fetchInboxItems, type InboxItem } from "@/lib/inbox-items";
-import { friendlyError } from "@/lib/friendly-error";
+const SPACES: {
+  id: InboxSpace;
+  label: string;
+  icon: typeof Check;
+  color: string;
+}[] = [
+  { id: "do", label: "Do", icon: Check, color: "var(--cat-work)" },
+  {
+    id: "think",
+    label: "Think",
+    icon: MessageSquare,
+    color: "var(--cat-study)",
+  },
+  {
+    id: "remember",
+    label: "Remember",
+    icon: Brain,
+    color: "var(--cat-personal)",
+  },
+];
 
-const InboxItemCard = ({
+/**
+ * A row is about to leave. If it was sorted from the keyboard, put the focus
+ * on the same button of the next one, so sorting on is one more key press.
+ */
+function focusNext(button: HTMLElement) {
+  const row = button.closest("li");
+  const next = row?.nextElementSibling ?? row?.previousElementSibling;
+  next?.querySelector<HTMLElement>(`[data-to="${button.dataset.to}"]`)?.focus();
+}
+
+function InboxRow({
   item,
-  slidingOut,
-  activeRouteItem,
-  setActiveRouteItem,
-  routeInboxItem,
-  dismissInboxItem,
+  onSend,
+  onTrash,
+  ref,
 }: {
   item: InboxItem;
-  slidingOut: string | null;
-  activeRouteItem: string | null;
-  setActiveRouteItem: (id: string | null) => void;
-  routeInboxItem: (id: string, space: string) => void;
-  dismissInboxItem: (id: string) => void;
-}) => {
+  onSend: (id: string, space: InboxSpace) => void;
+  onTrash: (id: string) => void;
+  /** AnimatePresence measures the row it takes out. */
+  ref?: Ref<HTMLLIElement>;
+}) {
   const dragX = useMotionValue(0);
-  const deleteOpacity = useTransform(dragX, [0, -80], [0, 1]);
-  const deleteScale = useTransform(dragX, [0, -80], [0.7, 1]);
-  const [dropdownRect, setDropdownRect] = useState<DOMRect | null>(null);
+  const trashOpacity = useTransform(dragX, [0, -80], [0, 1]);
 
-  /* @todo: Untyped usage justified per TOOL-01 */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleDragEnd = async (_: any, info: any) => {
+  const handleDragEnd = (_: unknown, info: PanInfo) => {
     if (swipeDirection(info.offset.x, info.velocity.x) === "left") {
-      animate(dragX, -300, { duration: 0.2 });
-      dismissInboxItem(item.id);
+      onTrash(item.id);
     } else {
       animate(dragX, 0, { type: "spring", stiffness: 400, damping: 40 });
     }
   };
 
   return (
-    <m.div
-      layout
-      layoutId={item.id}
-      initial={{ opacity: 0, y: 8 }}
-      animate={
-        slidingOut === item.id
-          ? { opacity: 0, x: 60, scale: 0.96 }
-          : { opacity: 1, y: 0, x: 0, scale: 1 }
-      }
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ duration: 0.28, ease: [0.25, 0.46, 0.45, 0.94] }}
-      className="group relative rounded-2xl"
+    <m.li
+      ref={ref}
+      layout="position"
+      className="inbox-row"
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 40, transition: { duration: 0.18 } }}
+      transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
     >
-      {/* Swipe-to-delete reveal layer */}
+      {/* Swipe left on a phone: the trash is underneath. */}
       <m.div
-        className="absolute inset-0 flex items-center justify-end overflow-hidden rounded-2xl bg-[var(--status-danger-dim)] pr-5"
-        style={{ opacity: deleteOpacity }}
+        aria-hidden="true"
+        className="inbox-row-under"
+        style={{ opacity: trashOpacity }}
       >
-        <m.div style={{ scale: deleteScale }}>
-          <UiIcon
-            className="h-5 w-5 text-[var(--status-danger)]"
-            icon={Trash2}
-          />
-        </m.div>
+        <UiIcon className="size-5" icon={Trash2} />
       </m.div>
-
-      {/* Draggable content */}
       <m.div
         drag="x"
         dragConstraints={{ left: -100, right: 0 }}
         dragElastic={{ left: 0.15, right: 0 }}
         onDragEnd={handleDragEnd}
         style={{ x: dragX }}
-        className="relative"
+        className="inbox-row-face"
       >
-        <div className="glass-card group flex flex-col items-start justify-between gap-4 rounded-2xl p-4 transition duration-200 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card-hover)] md:flex-row md:items-center">
-          <p className="text-card-title flex-1 text-lg text-[var(--text-1)]">
-            {item.title}
-          </p>
-          <div className="row-actions flex w-full shrink-0 items-center gap-2 md:w-auto">
-            <Button
-              variant="secondary"
-              className="w-full"
+        <p className="inbox-thought font-heading">{item.title}</p>
+        <div className="inbox-row-to">
+          {SPACES.map(({ id, label, icon, color }) => (
+            <button
+              key={id}
+              type="button"
+              data-to={id}
+              className="chip chip-k chip-sm tap-target"
+              style={{ "--k": color } as CSSProperties}
+              aria-label={`${label}: ${item.title}`}
               onClick={(e) => {
-                e.stopPropagation();
-                const rect = (
-                  e.currentTarget as HTMLElement
-                ).getBoundingClientRect();
-                setDropdownRect(rect);
-                setActiveRouteItem(
-                  activeRouteItem === item.id ? null : item.id,
-                );
+                if (e.detail === 0) focusNext(e.currentTarget);
+                onSend(item.id, id);
               }}
             >
-              <UiIcon className="h-3.5 w-3.5" icon={FolderInput} />
-              Route it
-            </Button>
-            {activeRouteItem === item.id &&
-              dropdownRect &&
-              createPortal(
-                <div
-                  className="dropdown-panel animate-in fade-in zoom-in-[0.97] z-[220] w-52 p-1 duration-150"
-                  style={{
-                    position: "fixed",
-                    top: dropdownRect.bottom + 4,
-                    left: dropdownRect.right - 192,
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    onClick={() => {
-                      routeInboxItem(item.id, "do");
-                      setActiveRouteItem(null);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-[var(--color-text-1)] transition-colors hover:bg-[var(--color-surface)]"
-                  >
-                    <UiIcon
-                      className="h-4 w-4 text-[var(--color-do)]"
-                      icon={CheckCircle2}
-                    />{" "}
-                    Do (Task)
-                  </button>
-                  <button
-                    onClick={() => {
-                      routeInboxItem(item.id, "remember");
-                      setActiveRouteItem(null);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-[var(--color-text-1)] transition-colors hover:bg-[var(--color-surface)]"
-                  >
-                    <UiIcon
-                      className="h-4 w-4 text-[var(--color-text-3)]"
-                      icon={Brain}
-                    />{" "}
-                    Remember
-                  </button>
-                  <button
-                    onClick={() => {
-                      routeInboxItem(item.id, "think");
-                      setActiveRouteItem(null);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-[var(--color-text-1)] transition-colors hover:bg-[var(--color-surface)]"
-                  >
-                    <UiIcon
-                      className="h-4 w-4 text-[var(--color-think)]"
-                      icon={MessageSquare}
-                    />{" "}
-                    Think (Thread)
-                  </button>
-                </div>,
-                document.body,
-              )}
-            <Button
-              variant="ghost"
-              onClick={() => dismissInboxItem(item.id)}
-              className="shrink-0 !border-transparent !bg-transparent hover:!bg-[var(--status-danger)]/10 hover:!text-[var(--status-danger)]"
-              title="Dismiss"
-            >
-              <UiIcon className="h-4 w-4" icon={X} />
-            </Button>
-          </div>
+              <UiIcon className="size-4" icon={icon} />
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            data-to="trash"
+            className="inbox-trash tap-target"
+            aria-label={`Move to trash: ${item.title}`}
+            onClick={(e) => {
+              if (e.detail === 0) focusNext(e.currentTarget);
+              onTrash(item.id);
+            }}
+          >
+            <UiIcon className="size-[18px]" icon={Trash2} />
+          </button>
         </div>
       </m.div>
-    </m.div>
+    </m.li>
   );
-};
+}
 
 export function InboxView({
   itemsPromise,
 }: {
-  /** Streamed by the server page; undefined when that fetch failed. */
-  itemsPromise: Promise<InboxItem[] | undefined>;
+  itemsPromise: InboxItemsPromise;
 }) {
   const userId = useUserId();
   const supabase = useMemo(() => createClient(), []);
   const queryClient = useQueryClient();
-  // A cached list renders at once; only a cold load reads the stream.
-  const serverItems = queryClient.getQueryData(["inbox-tasks"])
-    ? undefined
-    : use(itemsPromise);
-
-  const [activeRouteItem, setActiveRouteItem] = useState<string | null>(null);
-  const [slidingOut, setSlidingOut] = useState<string | null>(null);
-  const activeDropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        activeRouteItem &&
-        activeDropdownRef.current &&
-        !activeDropdownRef.current.contains(event.target as Node)
-      ) {
-        setActiveRouteItem(null);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [activeRouteItem]);
-
   const {
     data: inboxItems = [],
     isLoading: loading,
     refetch,
-  } = useQuery({
-    queryKey: ["inbox-tasks"],
-    queryFn: () => fetchInboxItems(supabase, userId),
-    initialData: serverItems,
-  });
+  } = useInboxItems(itemsPromise);
 
   // ["inbox-tasks"] is invalidated by useRealtime("items") itself.
   useRealtime("items");
 
-  const routeInboxItem = async (id: string, space: string) => {
-    if (!space) return;
-
-    const item = inboxItems.find((i) => i.id === id);
-    if (!item) return;
-
-    setSlidingOut(id);
-    setActiveRouteItem(null);
-
-    setTimeout(async () => {
-      queryClient.setQueryData<InboxItem[]>(
-        ["inbox-tasks"],
-        (old) => old?.filter((i) => i.id !== id) ?? [],
+  /**
+   * Takes a thought off the list and returns it with a way to put it back.
+   * Reads the cache, not the render: a row on its way out can still be
+   * tapped, and must not be sorted twice.
+   */
+  const take = (id: string) => {
+    const before = queryClient.getQueryData<InboxItem[]>(["inbox-tasks"]) ?? [];
+    const index = before.findIndex((i) => i.id === id);
+    if (index < 0) return null;
+    const item = before[index];
+    const set = (update: (old: InboxItem[]) => InboxItem[]) =>
+      queryClient.setQueryData<InboxItem[]>(["inbox-tasks"], (old) =>
+        update((old ?? []).filter((i) => i.id !== id)),
       );
-
-      try {
-        // Do: the item becomes a task. Think / Remember: a thread or
-        // location is made from it and the inbox row removed (inbox-route).
-        const undo = await sendInboxItem(supabase, item, space as InboxSpace);
-
-        toast.success(`Routed to ${space}`, {
-          duration: 5000,
-          action: {
-            label: "Undo",
-            onClick: async () => {
-              try {
-                await undo();
-                queryClient.setQueryData<InboxItem[]>(
-                  ["inbox-tasks"],
-                  (old) => [item, ...(old ?? [])],
-                );
-                toast.success("Restored to inbox");
-              } catch {
-                toast.error("Couldn't undo that");
-                refetch();
-              }
-            },
-          },
-        });
-      } catch {
-        queryClient.setQueryData<InboxItem[]>(["inbox-tasks"], (old) => [
-          item,
-          ...(old ?? []),
-        ]);
-        toast.error("Failed to route item");
-      } finally {
-        setSlidingOut(null);
-      }
-    }, 280);
+    // The number on the nav's Inbox icon goes with it.
+    const addToBadge = (n: number) =>
+      queryClient.setQueryData<number>(
+        ["inbox-tasks", "count", userId],
+        (old) => (old === undefined ? old : Math.max(0, old + n)),
+      );
+    set((rest) => rest);
+    addToBadge(-1);
+    return {
+      item,
+      putBack: () => {
+        set((rest) => rest.toSpliced(index, 0, item));
+        addToBadge(1);
+      },
+    };
   };
 
-  const dismissInboxItem = async (id: string) => {
-    const item = inboxItems.find((i) => i.id === id);
-    if (!item) return;
-
-    queryClient.setQueryData<InboxItem[]>(
-      ["inbox-tasks"],
-      (old) => old?.filter((i) => i.id !== id) ?? [],
-    );
-
+  const send = async (id: string, space: InboxSpace) => {
+    const taken = take(id);
+    if (!taken) return;
+    const { label } = SPACES.find((s) => s.id === space)!;
     try {
-      const { error } = await supabase
-        .from("items")
-        .update(moveItemToTrashPatch())
-        .eq("id", id);
-      if (error) {
-        queryClient.setQueryData<InboxItem[]>(["inbox-tasks"], (old) => [
-          item,
-          ...(old ?? []),
-        ]);
-        toast.error("Couldn't dismiss it", {
-          description: friendlyError(error),
-        });
-        return;
-      }
-      toast.success("Dismissed", {
+      // Do: the item becomes a task. Think / Remember: a thread or
+      // location is made from it and the inbox row removed (inbox-route).
+      const undo = await routeInboxItem(supabase, taken.item, space);
+      toast.success(`Moved to ${label}`, {
         duration: 5000,
         action: {
           label: "Undo",
           onClick: async () => {
             try {
-              const { error: undoError } = await supabase
-                .from("items")
-                .update(restoreItemPatch("inbox"))
-                .eq("id", id);
-              if (undoError) {
-                toast.error("Could not restore", {
-                  description: undoError.message,
-                });
-                return;
-              }
-              queryClient.setQueryData<InboxItem[]>(["inbox-tasks"], (old) => [
-                item,
-                ...(old ?? []),
-              ]);
-              toast.success("Restored to inbox");
+              await undo();
+              taken.putBack();
+              toast.success("Back in your inbox");
             } catch {
-              toast.error("Failed to undo");
+              toast.error("Couldn't undo that");
               refetch();
             }
           },
         },
       });
-    } catch {
-      queryClient.setQueryData<InboxItem[]>(["inbox-tasks"], (old) => [
-        item,
-        ...(old ?? []),
-      ]);
-      toast.error("Failed to dismiss");
+    } catch (err) {
+      taken.putBack();
+      toast.error(`Couldn't move it to ${label}`, {
+        description: friendlyError(err),
+      });
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Inbox" />
+  const trash = async (id: string) => {
+    const taken = take(id);
+    if (!taken) return;
+    const { error } = await supabase
+      .from("items")
+      .update(moveItemToTrashPatch())
+      .eq("id", id);
+    if (error) {
+      taken.putBack();
+      toast.error("Couldn't move it to trash", {
+        description: friendlyError(error),
+      });
+      return;
+    }
+    toast.success("Moved to trash", {
+      duration: 5000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const { error: undoError } = await supabase
+            .from("items")
+            .update(restoreItemPatch("inbox"))
+            .eq("id", id);
+          if (undoError) {
+            toast.error("Couldn't undo that", {
+              description: friendlyError(undoError),
+            });
+            refetch();
+            return;
+          }
+          taken.putBack();
+          toast.success("Back in your inbox");
+        },
+      },
+    });
+  };
 
-      <ContextualTip
-        id="inbox_space"
-        title="Capture now, sort later"
-        description="Put anything here without deciding what it is. Later, send each item to Do, Think or Remember."
-      />
-
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <UiIcon
-            className="h-6 w-6 animate-spin text-[var(--color-text-3)]"
-            icon={Loader2}
+  if (loading) return <InboxLoading />;
+  if (inboxItems.length === 0)
+    return (
+      <EmptyState
+        mark={
+          <Enso
+            size={120}
+            draw
+            className="text-[var(--text-1)]"
+            dotClassName="text-[var(--accent)]"
           />
-        </div>
-      ) : (
-        <div className="space-y-4 pt-4">
-          {inboxItems.length === 0 ? (
-            <EmptyState
-              icon={CheckCircle2}
-              title="Inbox zero"
-              description="Everything you captured has been sorted."
-            />
-          ) : (
-            inboxItems.map((item) => (
-              <InboxItemCard
-                key={item.id}
-                item={item}
-                slidingOut={slidingOut}
-                activeRouteItem={activeRouteItem}
-                setActiveRouteItem={setActiveRouteItem}
-                routeInboxItem={routeInboxItem}
-                dismissInboxItem={dismissInboxItem}
-              />
-            ))
-          )}
-        </div>
-      )}
+        }
+        heading="h2"
+        title="Nothing on the wire"
+        description="Everything you captured has a place."
+        className="border-transparent"
+      />
+    );
+  return (
+    <ul className="inbox-list">
+      <AnimatePresence initial={false} mode="popLayout">
+        {inboxItems.map((item) => (
+          <InboxRow key={item.id} item={item} onSend={send} onTrash={trash} />
+        ))}
+      </AnimatePresence>
+    </ul>
+  );
+}
+
+/** Under the scene while the thoughts are on their way. */
+export function InboxLoading() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading your inbox"
+      className="flex justify-center py-16 text-[var(--text-3)]"
+    >
+      <Enso size={32} spin />
     </div>
   );
 }

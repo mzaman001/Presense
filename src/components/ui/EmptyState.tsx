@@ -9,6 +9,7 @@ export function EmptyState({
   description,
   action,
   pointer,
+  heading: Heading = "h3",
   className,
 }: {
   icon?: React.ElementType;
@@ -22,6 +23,8 @@ export function EmptyState({
   // e.g. a "N items in trash" link. Rendered as a caption row under the
   // description; stays empty when no pointer is given.
   pointer?: ReactNode;
+  /** "h2" where nothing but the page's title is above it. */
+  heading?: "h2" | "h3";
   className?: string;
 }) {
   return (
@@ -44,9 +47,9 @@ export function EmptyState({
           />
         </div>
       ) : null}
-      <h3 className="font-heading mb-2 text-[length:var(--text-title-xl)] font-medium text-[var(--text-1)]">
+      <Heading className="font-heading mb-2 text-[length:var(--text-title-xl)] font-medium text-[var(--text-1)]">
         {title}
-      </h3>
+      </Heading>
       <p className="text-body mb-6 max-w-sm text-[var(--text-3)]">
         {description}
       </p>

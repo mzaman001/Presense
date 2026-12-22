@@ -2031,6 +2031,14 @@ h6 {
     animation-duration: 800ms;
     animation-timing-function: var(--ease-in-out);
   }
+  /* Smoothing the hills' edges held back a phone's first paint by ~90ms
+     from a cold start. At a phone's pixel density the difference can't be
+     seen; the wire, the path and the birds keep theirs. */
+  @media (max-width: 767px) {
+    :is(.land-depth, .week-range) path[fill] {
+      shape-rendering: crispEdges;
+    }
+  }
   .land-ground {
     position: absolute;
     inset: auto 0 0;
@@ -2094,7 +2102,8 @@ h6 {
   /* --- Do: the mountain and the path up it (ui/DoLand.tsx) ---------
      Drawn at real size and centred, one drawing per screen class.
      --walk (ui/DoTrail.tsx) is how far up the path today has come. */
-  .land[data-place="do"] {
+  .land:is([data-place="do"], [data-place="inbox"]),
+  .inbox-birds {
     --land-pad: calc(
       env(safe-area-inset-top, 0px) + var(--mobile-top-bar-h) + var(--space-2)
     );
@@ -2125,7 +2134,8 @@ h6 {
     display: none;
   }
   @media (min-width: 768px) {
-    .land[data-place="do"] {
+    .land:is([data-place="do"], [data-place="inbox"]),
+    .inbox-birds {
       --land-pad: var(--space-16);
       width: calc(100vw - var(--sidebar-w-collapsed));
       margin-left: calc((100vw - var(--sidebar-w-collapsed)) / -2);
@@ -2251,6 +2261,207 @@ h6 {
     .do-columns-board {
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 24px;
+    }
+  }
+
+  /* --- Inbox: birds on a wire (ui/InboxLand.tsx, inbox/InboxBirds.tsx) ---
+     The drawing and the birds share one box and one starting point, so every
+     bird sits on the wire at any width. Below the drawing's own width it
+     lines up with the right edge, which keeps the pole in sight. */
+  .inbox-page {
+    --inbox-ink: var(--text-1);
+  }
+  /* Dark mode: lighter than the hills, but never white against them. The
+     pines are further off, so quieter still. */
+  :root:not([data-mode="light"]) .inbox-page {
+    --inbox-ink: #cdbdbb;
+    --inbox-pines: #8d7480;
+  }
+  :root:not([data-mode="light"]) .inbox-page:has(> .land[data-sky="night"]) {
+    --inbox-ink: color-mix(in srgb, var(--text-1) 38%, #23284a);
+    --inbox-pines: #4c4e68;
+  }
+  .inbox-wire {
+    position: absolute;
+    bottom: 0;
+    left: calc(50% - 387px);
+  }
+  .inbox-wire > svg {
+    position: absolute;
+    inset: 0;
+  }
+  .inbox-wire .land-sun {
+    --sun-d: 40px;
+    width: var(--sun-d);
+    height: var(--sun-d);
+    left: 468px;
+    top: 78px;
+  }
+  .inbox-wire[data-size="wide"] {
+    display: none;
+    left: min(50% - 1322px, 100% - 1860px);
+  }
+  .inbox-wire[data-size="wide"] .land-sun {
+    --sun-d: 54px;
+    left: 1680px;
+    top: 33px;
+  }
+  .inbox-ink {
+    fill: var(--inbox-ink);
+  }
+  .inbox-pines {
+    fill: var(--inbox-pines, var(--inbox-ink));
+  }
+  .inbox-line {
+    fill: none;
+    stroke: var(--inbox-ink);
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+  }
+  /* Stars only in the open sky, never behind the words. */
+  .land[data-place="inbox"] .land-stars {
+    mask-image: linear-gradient(90deg, transparent 34%, #000 46%);
+  }
+  .inbox-birds-wire {
+    position: absolute;
+    bottom: 286px;
+    left: calc(50% - 195px);
+  }
+  .inbox-bird {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+  .inbox-bird[data-crowd] {
+    display: none;
+  }
+  /* When one leaves, the others shuffle along the wire. */
+  .inbox-perch {
+    transform: translate(calc(var(--px) - 13px), calc(var(--py) - 19px));
+    transition: transform 500ms var(--ease-in-out);
+  }
+  .inbox-perch svg {
+    display: block;
+    width: 29px;
+    height: 21px;
+    fill: var(--inbox-ink);
+  }
+  .inbox-perch svg[data-turned] {
+    transform: scaleX(-1);
+  }
+  .inbox-count {
+    min-height: 168px;
+    padding-top: 8px;
+    color: var(--text-2);
+    font-size: var(--text-body-lg);
+  }
+  .inbox-list {
+    margin-top: 8px;
+  }
+  .inbox-row {
+    position: relative;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .inbox-row-under {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 20px;
+    background: var(--status-danger-dim);
+    color: var(--status-danger);
+  }
+  .inbox-row-face {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    padding-block: 18px;
+    background: var(--bg-base);
+  }
+  .inbox-thought {
+    font-size: 1.3125rem;
+    line-height: 1.35;
+    color: var(--text-1);
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .inbox-row-to {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .inbox-trash {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--text-2);
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+  .inbox-trash:active {
+    transform: scale(0.94);
+  }
+  @media (hover: hover) {
+    .inbox-trash:hover {
+      background: var(--status-danger-dim);
+      color: var(--status-danger);
+    }
+  }
+  @media (max-width: 767px) {
+    .inbox-trash {
+      margin-left: auto;
+    }
+  }
+  @media (min-width: 768px) {
+    .inbox-wire[data-size="wide"] {
+      display: block;
+    }
+    .inbox-wire[data-size="phone"] {
+      display: none;
+    }
+    .inbox-birds-wire {
+      bottom: 300px;
+      left: min(50% - 602px, 100% - 1140px);
+    }
+    .inbox-bird[data-crowd] {
+      display: block;
+    }
+    .inbox-perch {
+      transform: translate(calc(var(--wx) - 16px), calc(var(--wy) - 24px));
+    }
+    .inbox-perch svg {
+      width: 36px;
+      height: 26px;
+    }
+    .inbox-row-face {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 20px;
+      padding-block: 16px;
+    }
+    /* Every other bird looks around a few times, then they rest. */
+    .inbox-nod[data-nods] {
+      transform-origin: 40% 90%;
+      animation: inbox-nod 5s var(--ease-in-out) 3;
+    }
+  }
+  @keyframes inbox-nod {
+    0%,
+    78%,
+    100% {
+      transform: none;
+    }
+    84%,
+    92% {
+      transform: rotate(14deg);
+    }
+    88% {
+      transform: rotate(4deg);
     }
   }
 
@@ -2526,12 +2737,12 @@ h6 {
     }
   }
 
-  :root.reduce-motion :is(.land, .focus-ring, .week-range) *,
+  :root.reduce-motion :is(.land, .focus-ring, .week-range, .inbox-birds) *,
   :root.reduce-motion :is(.focus-breath, .focus-content) {
     animation: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    :is(.land, .focus-ring, .week-range) *,
+    :is(.land, .focus-ring, .week-range, .inbox-birds) *,
     .focus-breath,
     .focus-content {
       animation: none;

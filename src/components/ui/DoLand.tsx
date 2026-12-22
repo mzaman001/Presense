@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { DoSky } from "./DoSky";
+import { PageSky } from "./PageSky";
 import { PHONE, WIDE, type MountainDrawing } from "./do-drawings";
 
 type Point = [number, number];
@@ -120,10 +120,10 @@ function Mountain({ id, drawing }: { id: string; drawing: MountainDrawing }) {
  */
 export function DoLand() {
   return (
-    <DoSky>
+    <PageSky place="do">
       <Mountain id="phone" drawing={PHONE} />
       <Mountain id="wide" drawing={WIDE} />
       <div className="land-ground" />
-    </DoSky>
+    </PageSky>
   );
 }
