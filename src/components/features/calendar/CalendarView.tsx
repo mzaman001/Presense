@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -12,16 +12,7 @@ import {
   KeyboardSensor,
   closestCenter,
 } from "@dnd-kit/core";
-import {
-  startOfWeek,
-  addDays,
-  addWeeks,
-  subWeeks,
-  addMonths,
-  subMonths,
-  format,
-  parseISO,
-} from "date-fns";
+import { startOfWeek, parseISO } from "date-fns";
 import { WeekView } from "./WeekView";
 import { MonthView } from "./MonthView";
 import { CalendarTaskChipOverlay } from "./CalendarTaskChip";
@@ -31,12 +22,14 @@ import { createClient, safeMutate } from "@/lib/supabase";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAppStore } from "@/store/useAppStore";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 
 import { Task } from "@/types/calendar";
-import { Icon as UiIcon } from "@/components/ui/Icon";
-import { useQueryState, parseAsStringEnum } from "nuqs";
+import {
+  localDate,
+  localKey,
+  stepDate,
+  type CalendarSpan,
+} from "@/lib/calendar-week";
 import { dateOnlyDeadline } from "@/lib/date-only";
 
 interface CalendarViewProps {
@@ -44,9 +37,16 @@ interface CalendarViewProps {
   onEditTask: (task: Task) => void;
   onCreateTaskAt?: (deadline: Date) => void;
   categoryFilter?: string;
+  span: CalendarSpan;
+  onSpan: (span: CalendarSpan) => void;
+  /** The chosen day, at midnight. */
+  date: Date;
+  /** Null goes back to today. */
+  onDate: (date: Date | null) => void;
+  /** Day, Week or Month; the page shows it itself on wide screens. */
+  spanControl?: React.ReactNode;
+  filters?: React.ReactNode;
 }
-
-type CalendarSubView = "day" | "week" | "month";
 
 /** Parse the slot ID format `slot-YYYY-MM-DD-HH-MM` → Date */
 function parseSlotId(id: string): Date | null {
@@ -104,36 +104,20 @@ export function CalendarView({
   onEditTask,
   onCreateTaskAt,
   categoryFilter,
+  span,
+  onSpan,
+  date,
+  onDate,
+  spanControl,
+  filters,
 }: CalendarViewProps) {
   const supabase = React.useMemo(() => createClient(), []);
   const queryClient = useQueryClient();
-  const [subView, setSubView] = useQueryState<CalendarSubView>(
-    "subview",
-    parseAsStringEnum<CalendarSubView>(["day", "week", "month"]).withDefault(
-      "week",
-    ),
-  );
-  const [currentDate, setCurrentDate] = useState(new Date());
   const [activeTask, setActiveTask] = useState<Task | null>(null);
   // Phones get their own agenda-style calendar (MobileCalendar) instead of
   // the 700–800px desktop grids — every sub-view works at every width now,
   // so nothing forces "day" any more.
   const isPhone = useMediaQuery("(max-width: 767px)");
-
-  // Restore the last-used range after hydration. Reading localStorage during
-  // render made server and client disagree (a hydration mismatch). An
-  // explicit ?subview= in the URL still wins.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("subview")) return;
-    let stored: string | null = null;
-    try {
-      stored = localStorage.getItem("presense_calendar_view");
-    } catch {
-      return;
-    }
-    if (stored === "day" || stored === "month") void setSubView(stored);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const filteredTasks = React.useMemo(() => {
     if (!categoryFilter || categoryFilter === "all") return tasks;
@@ -149,34 +133,9 @@ export function CalendarView({
     useSensor(KeyboardSensor),
   );
 
-  const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 }); // Monday
-
-  const navigatePrev = () => {
-    if (subView === "day") setCurrentDate(addDays(currentDate, -1));
-    else if (subView === "week") setCurrentDate(subWeeks(currentDate, 1));
-    else setCurrentDate(subMonths(currentDate, 1));
-  };
-
-  const navigateNext = () => {
-    if (subView === "day") setCurrentDate(addDays(currentDate, 1));
-    else if (subView === "week") setCurrentDate(addWeeks(currentDate, 1));
-    else setCurrentDate(addMonths(currentDate, 1));
-  };
-
-  const navigateToday = () => setCurrentDate(new Date());
-
-  const getHeaderLabel = () => {
-    if (isPhone) return format(currentDate, "MMMM yyyy");
-    if (subView === "day") return format(currentDate, "EEEE, MMMM d, yyyy");
-    if (subView === "week") {
-      const weekEnd = addDays(weekStart, 6);
-      if (format(weekStart, "MMM") === format(weekEnd, "MMM")) {
-        return `${format(weekStart, "MMMM d")} – ${format(weekEnd, "d, yyyy")}`;
-      }
-      return `${format(weekStart, "MMM d")} – ${format(weekEnd, "MMM d, yyyy")}`;
-    }
-    return format(currentDate, "MMMM yyyy");
-  };
+  const weekStart = startOfWeek(date, { weekStartsOn: 1 }); // Monday
+  const step = (by: 1 | -1) =>
+    onDate(localDate(stepDate(localKey(date), span, by)));
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -292,83 +251,39 @@ export function CalendarView({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col"
+      className="flex min-h-0 flex-1 flex-col rounded-[var(--radius-md)]"
+      aria-label="Calendar"
+      role="group"
       tabIndex={0}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget || event.defaultPrevented)
           return;
         if (event.key === "t") {
           event.preventDefault();
-          navigateToday();
+          onDate(null);
         } else if (event.key === "ArrowLeft") {
           event.preventDefault();
-          navigatePrev();
+          step(-1);
         } else if (event.key === "ArrowRight") {
           event.preventDefault();
-          navigateNext();
+          step(1);
         }
       }}
     >
-      {/* Calendar toolbar */}
-      <div className="mb-5 flex shrink-0 flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-1">
-          <h2 className="font-heading mr-auto min-w-0 truncate text-[length:var(--text-title-lg)] font-medium text-[var(--text-1)] md:mr-3">
-            {getHeaderLabel()}
-          </h2>
-          <button
-            type="button"
-            onClick={navigatePrev}
-            aria-label={`Previous ${subView}`}
-            className="flex size-9 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
-          >
-            <UiIcon size={18} icon={ChevronLeft} />
-          </button>
-          <button
-            type="button"
-            onClick={navigateNext}
-            aria-label={`Next ${subView}`}
-            className="flex size-9 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
-          >
-            <UiIcon size={18} icon={ChevronRight} />
-          </button>
-          <button
-            type="button"
-            onClick={navigateToday}
-            className="chip chip-sm ml-1"
-          >
-            Today
-          </button>
-        </div>
-
-        <SegmentedControl<CalendarSubView>
-          label="Calendar range"
-          className="segmented-fill md:w-auto"
-          value={subView}
-          onChange={(v) => {
-            setSubView(v);
-            try {
-              localStorage.setItem("presense_calendar_view", v);
-            } catch {
-              // Storage can be unavailable (private mode); the choice just
-              // won't persist across reloads.
-            }
-          }}
-          options={[
-            { label: "Day", value: "day" },
-            { label: "Week", value: "week" },
-            { label: "Month", value: "month" },
-          ]}
-        />
-      </div>
-
       {isPhone ? (
         <MobileCalendar
-          subView={subView}
-          currentDate={currentDate}
-          onSelectDate={setCurrentDate}
+          subView={span}
+          currentDate={date}
+          onSelectDate={onDate}
           tasks={filteredTasks}
           onEditTask={onEditTask}
           onCreateTaskAt={onCreateTaskAt}
+          controls={
+            <div className="space-y-3">
+              {spanControl}
+              {filters}
+            </div>
+          }
         />
       ) : (
         <DndContext
@@ -377,31 +292,28 @@ export function CalendarView({
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
         >
-          <div className="flex-1 overflow-hidden">
-            {subView === "day" ? (
-              <WeekView
-                weekStart={currentDate}
-                tasks={filteredTasks}
-                onEditTask={onEditTask}
-                days={1}
-                onCreateTaskAt={onCreateTaskAt}
-              />
-            ) : subView === "week" ? (
-              <WeekView
-                weekStart={weekStart}
-                tasks={filteredTasks}
-                onEditTask={onEditTask}
-                onCreateTaskAt={onCreateTaskAt}
-              />
-            ) : (
-              <MonthView
-                currentMonth={currentDate}
-                tasks={filteredTasks}
-                onEditTask={onEditTask}
-                onCreateTaskAt={onCreateTaskAt}
-              />
-            )}
-          </div>
+          {span === "month" ? (
+            <MonthView
+              currentMonth={date}
+              tasks={filteredTasks}
+              onEditTask={onEditTask}
+              onCreateTaskAt={onCreateTaskAt}
+            />
+          ) : (
+            <WeekView
+              weekStart={weekStart}
+              day={span === "day" ? date : undefined}
+              onOpenDay={(day) => {
+                onDate(day);
+                if (span !== "day") onSpan("day");
+              }}
+              tasks={filteredTasks}
+              onEditTask={onEditTask}
+              onCreateTaskAt={onCreateTaskAt}
+            />
+          )}
+          {/* Under the hours they also say what each colour is. */}
+          {filters && <div className="mt-5">{filters}</div>}
 
           {/* Ghost overlay shown while dragging */}
           <DragOverlay dropAnimation={null}>

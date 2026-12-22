@@ -2,6 +2,7 @@
 
 import React, { useMemo } from "react";
 import { m } from "framer-motion";
+import { DayStrip } from "./DayStrip";
 import {
   addDays,
   eachDayOfInterval,
@@ -31,11 +32,14 @@ interface MobileCalendarProps {
   tasks: Task[];
   onEditTask: (task: Task) => void;
   onCreateTaskAt?: (deadline: Date) => void;
+  /** Range and category choices, between the days and what they hold. */
+  controls?: React.ReactNode;
 }
 
 const WEEK_OPTS = { weekStartsOn: 1 as const };
 
 const isAllDay = isDateOnly;
+const sectionId = (day: Date) => `cal-${format(day, "yyyy-MM-dd")}`;
 
 /**
  * The phone calendar. The desktop week/month grids need 700–800px, so on a
@@ -55,6 +59,7 @@ export function MobileCalendar({
   tasks,
   onEditTask,
   onCreateTaskAt,
+  controls,
 }: MobileCalendarProps) {
   const categoryColors = useAppStore((s) => s.userSettings?.do_category_colors);
 
@@ -95,13 +100,21 @@ export function MobileCalendar({
           colorOf={colorOf}
         />
       ) : (
-        <WeekStrip
+        <DayStrip
           days={weekDays}
           selected={currentDate}
-          onSelect={onSelectDate}
-          tasksOn={tasksOn}
+          onSelect={(day) => {
+            onSelectDate(day);
+            // The whole week is listed below: go to that day in it.
+            if (subView === "week")
+              document
+                .getElementById(sectionId(day))
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          countOn={(day) => tasksOn(day).length}
         />
       )}
+      {controls}
 
       {subView === "week" ? (
         <div className="space-y-5">
@@ -130,72 +143,6 @@ export function MobileCalendar({
   );
 }
 
-function WeekStrip({
-  days,
-  selected,
-  onSelect,
-  tasksOn,
-}: {
-  days: Date[];
-  selected: Date;
-  onSelect: (d: Date) => void;
-  tasksOn: (d: Date) => Task[];
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Days this week"
-      className="grid grid-cols-7 gap-1"
-    >
-      {days.map((day) => {
-        const isSelected = isSameDay(day, selected);
-        const count = tasksOn(day).length;
-        return (
-          <button
-            key={day.toISOString()}
-            type="button"
-            onClick={() => onSelect(day)}
-            aria-pressed={isSelected}
-            aria-label={`${format(day, "EEEE d MMMM")}${count ? `, ${count} task${count === 1 ? "" : "s"}` : ""}`}
-            className="flex flex-col items-center gap-1 rounded-[var(--radius-md)] py-1.5 transition-colors active:bg-[var(--surface-hover)]"
-          >
-            <span className="text-[length:var(--text-caption)] font-medium text-[var(--text-3)] uppercase">
-              {format(day, "EEEEE")}
-            </span>
-            <span
-              className={cn(
-                "relative flex size-9 items-center justify-center rounded-full text-[length:var(--text-body-lg)] font-medium tabular-nums transition-colors",
-                isSelected
-                  ? "text-[var(--text-on-accent)]"
-                  : isToday(day)
-                    ? "text-[var(--accent-text)]"
-                    : "text-[var(--text-1)]",
-              )}
-            >
-              {isSelected && (
-                <m.span
-                  layoutId="mobile-cal-day"
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-[var(--accent)]"
-                  transition={{ type: "spring", stiffness: 520, damping: 46 }}
-                />
-              )}
-              <span className="relative">{format(day, "d")}</span>
-            </span>
-            <span
-              aria-hidden="true"
-              className={cn(
-                "size-1 rounded-full",
-                count ? "bg-[var(--text-3)]" : "bg-transparent",
-              )}
-            />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function MonthGrid({
   currentDate,
   onSelect,
@@ -214,12 +161,12 @@ function MonthGrid({
   const weekdayLetters = days.slice(0, 7).map((d) => format(d, "EEEEE"));
 
   return (
-    <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2">
+    <div>
       <div aria-hidden="true" className="grid grid-cols-7 pb-1">
         {weekdayLetters.map((l, i) => (
           <span
             key={i}
-            className="py-1 text-center text-[length:var(--text-caption)] font-medium text-[var(--text-3)]"
+            className="text-ui py-1 text-center text-[var(--text-2)]"
           >
             {l}
           </span>
@@ -240,19 +187,19 @@ function MonthGrid({
               type="button"
               onClick={() => onSelect(day)}
               aria-pressed={isSelected}
-              aria-label={`${format(day, "EEEE d MMMM")}${dayTasks.length ? `, ${dayTasks.length} task${dayTasks.length === 1 ? "" : "s"}` : ""}`}
+              aria-current={isToday(day) ? "date" : undefined}
               className="flex h-12 flex-col items-center justify-start gap-0.5 rounded-[var(--radius-sm)] pt-1 active:bg-[var(--surface-hover)]"
             >
               <span
                 className={cn(
-                  "relative flex size-8 items-center justify-center rounded-full text-[length:var(--text-body)] tabular-nums",
+                  "relative flex size-8 items-center justify-center rounded-full text-[length:var(--text-body-lg)] tabular-nums",
                   isSelected
                     ? "font-semibold text-[var(--text-on-accent)]"
                     : isToday(day)
                       ? "font-semibold text-[var(--accent-text)]"
                       : inMonth
                         ? "text-[var(--text-1)]"
-                        : "text-[var(--text-decorative)]",
+                        : "text-[var(--text-3)]",
                 )}
               >
                 {isSelected && (
@@ -263,7 +210,15 @@ function MonthGrid({
                     transition={{ type: "spring", stiffness: 520, damping: 46 }}
                   />
                 )}
-                <span className="relative">{format(day, "d")}</span>
+                <span className="relative">
+                  <span className="sr-only">{format(day, "EEEE")}</span>{" "}
+                  {format(day, "d")}{" "}
+                  <span className="sr-only">
+                    {format(day, "MMMM")}
+                    {dayTasks.length > 0 &&
+                      `, ${dayTasks.length} task${dayTasks.length === 1 ? "" : "s"}`}
+                  </span>
+                </span>
               </span>
               <span
                 aria-hidden="true"
@@ -272,7 +227,7 @@ function MonthGrid({
                 {dayTasks.slice(0, 3).map((t) => (
                   <span
                     key={t.id}
-                    className="size-1 rounded-full"
+                    className="size-1.5 rounded-full"
                     style={{ background: colorOf(t) }}
                   />
                 ))}
@@ -307,9 +262,13 @@ function DayAgenda({
       : format(day, "EEEE");
 
   return (
-    <section aria-label={format(day, "EEEE d MMMM")}>
-      <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
-        <h3 className="flex items-baseline gap-2">
+    <section
+      id={sectionId(day)}
+      aria-label={format(day, "EEEE d MMMM")}
+      className="scroll-mt-[calc(env(safe-area-inset-top,0px)+var(--mobile-top-bar-h)+var(--space-3))]"
+    >
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h2 className="flex items-baseline gap-2">
           <span
             className={cn(
               "font-heading text-[length:var(--text-title-md)] font-medium",
@@ -324,11 +283,11 @@ function DayAgenda({
             {format(day, "d MMM")}
           </span>
           {compact && tasks.length === 0 && (
-            <span className="text-[length:var(--text-ui)] text-[var(--text-decorative)]">
+            <span className="text-[length:var(--text-ui)] text-[var(--text-3)]">
               · Free
             </span>
           )}
-        </h3>
+        </h2>
         {onCreateTaskAt && (
           <button
             type="button"
@@ -338,64 +297,51 @@ function DayAgenda({
               onCreateTaskAt(at);
             }}
             aria-label={`Add a task on ${format(day, "EEEE d MMMM")}`}
-            className="-mr-2 flex size-9 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+            className="-mr-3 flex size-11 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
           >
-            <Plus aria-hidden="true" className="size-4" />
+            <Plus aria-hidden="true" className="size-5" />
           </button>
         )}
       </div>
 
       {tasks.length === 0 ? (
         compact ? null : (
-          <p
-            className={cn(
-              "rounded-[var(--radius-lg)] border border-dashed border-[var(--border-subtle)] px-4 text-[length:var(--text-body)] text-[var(--text-3)]",
-              "py-8 text-center",
-            )}
-          >
-            A clear day. Nothing scheduled.
+          <p className="text-body py-3 text-[var(--text-2)]">
+            Nothing planned. Leave it that way if you like.
           </p>
         )
       ) : (
-        <ul className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-card)]">
-          {tasks.map((t, i) => {
+        <ul>
+          {tasks.map((t) => {
             const d = parseISO(t.deadline!);
             return (
-              <li
-                key={t.id}
-                className={cn(
-                  i > 0 && "border-t border-[var(--border-subtle)]",
-                )}
-              >
+              <li key={t.id} className="border-b border-[var(--border-subtle)]">
                 <button
                   type="button"
                   onClick={() => onEditTask(t)}
-                  className="flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors active:bg-[var(--surface-hover)]"
+                  className="flex min-h-14 w-full items-center gap-3 py-3 text-left transition-colors active:bg-[var(--surface-hover)]"
                 >
-                  <span className="w-[4.25rem] shrink-0 text-[length:var(--text-meta)] whitespace-nowrap text-[var(--text-3)] tabular-nums">
+                  <span className="text-ui w-[4.25rem] shrink-0 whitespace-nowrap text-[var(--text-2)] tabular-nums">
                     {isAllDay(d) ? "All day" : format(d, "h:mm a")}
                   </span>
                   <span
-                    aria-hidden="true"
-                    className="h-8 w-[3px] shrink-0 rounded-full"
-                    style={{ background: colorOf(t) }}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        "block truncate text-[length:var(--text-body-lg)] text-[var(--text-1)]",
-                        t.status === "done" &&
-                          "text-[var(--text-3)] line-through",
-                      )}
-                    >
-                      {t.title}
-                    </span>
-                    {t.category && (
-                      <span className="block truncate text-[length:var(--text-meta)] text-[var(--text-3)] capitalize">
-                        {t.category}
-                      </span>
+                    className={cn(
+                      "line-clamp-2 min-w-0 flex-1 text-[length:var(--text-body-lg)] leading-snug font-medium text-[var(--text-1)]",
+                      t.status === "done" &&
+                        "text-[var(--text-3)] line-through",
                     )}
+                  >
+                    {t.title}
                   </span>
+                  {t.category && (
+                    <span
+                      className="label-chip shrink-0 capitalize"
+                      style={{ "--k": colorOf(t) } as React.CSSProperties}
+                    >
+                      <i aria-hidden="true" />
+                      {t.category}
+                    </span>
+                  )}
                 </button>
               </li>
             );

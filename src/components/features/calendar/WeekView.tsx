@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { format, addDays, isToday, parseISO } from "date-fns";
 import { CalendarTaskChip } from "./CalendarTaskChip";
+import { DayStrip } from "./DayStrip";
 import { openingHour } from "@/lib/calendar-scroll";
 import { cn } from "@/lib/utils";
 import { Plus } from "lucide-react";
@@ -14,14 +15,15 @@ import { dateOnlyDeadline, isDateOnly } from "@/lib/date-only";
 
 const HOUR_HEIGHT = 48; // px per hour
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
-const DAYS = 7;
 
 interface WeekViewProps {
   weekStart: Date;
   tasks: Task[];
   onEditTask: (task: Task) => void;
   onCreateTaskAt?: (deadline: Date) => void;
-  days?: number;
+  /** Show only this day's hours; the week stays above them to hop between. */
+  day?: Date;
+  onOpenDay: (day: Date) => void;
 }
 
 function isAllDayTask(deadline: string): boolean {
@@ -96,11 +98,16 @@ function DroppableSlot({
   id,
   hour,
   dayIndex,
+  label,
+  isEntry,
   onClick,
 }: {
   id: string;
   hour: number;
   dayIndex: number;
+  label: string;
+  /** The one hour Tab stops at; the arrow keys reach the others. */
+  isEntry: boolean;
   onClick: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
@@ -151,19 +158,20 @@ function DroppableSlot({
       ref={setNodeRef}
       onClick={onClick}
       onKeyDown={handleKeyDown}
-      tabIndex={0}
+      role="button"
+      aria-label={label}
+      tabIndex={isEntry ? 0 : -1}
       data-slot-day={dayIndex}
       data-slot-hour={hour}
       className={cn(
-        "group relative cursor-pointer border-t border-[var(--border-subtle)] transition-colors outline-none focus:bg-[var(--surface-active)]",
-        isOver ? "bg-[var(--accent)]/10" : "hover:bg-[var(--surface-2)]",
+        "group relative cursor-pointer border-t border-[var(--border-subtle)] transition-colors outline-none focus-visible:bg-[var(--surface-active)]",
+        isOver ? "bg-[var(--accent)]/10" : "hover:bg-[var(--surface-hover)]",
       )}
       style={{ height: HOUR_HEIGHT }}
     >
-      <div className="pointer-events-none absolute top-1/2 right-0 left-0 border-t border-[var(--border-subtle)]" />
       <UiIcon
         size={12}
-        className="row-actions absolute top-1 right-1 text-[var(--color-text-3)]"
+        className="row-actions absolute top-1 right-1 text-[var(--text-3)]"
         icon={Plus}
       />
     </div>
@@ -182,7 +190,7 @@ function DroppableAllDay({
     <div
       ref={setNodeRef}
       className={cn(
-        "min-h-[32px] flex-1 space-y-0.5 rounded p-1 transition-colors",
+        "h-full min-h-9 space-y-0.5 p-1 transition-colors",
         isOver ? "bg-[var(--accent)]/10" : "",
       )}
     >
@@ -196,7 +204,8 @@ export function WeekView({
   tasks,
   onEditTask,
   onCreateTaskAt,
-  days = DAYS,
+  day: onlyDay,
+  onOpenDay,
 }: WeekViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -213,15 +222,14 @@ export function WeekView({
     return () => clearInterval(interval);
   }, []);
 
-  const viewDays = Array.from({ length: days }, (_, i) =>
-    addDays(weekStart, i),
-  );
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const viewDays = onlyDay ? [onlyDay] : weekDays;
 
   // Open near now (or on the morning, for other weeks). Keyed on the dates,
   // not the Date object: the parent makes a new one on every render, and
   // jumping back mid-scroll would fight the user.
   const showsToday = viewDays.some((day) => isToday(day));
-  const rangeKey = `${format(weekStart, "yyyy-MM-dd")}/${days}`;
+  const rangeKey = `${format(viewDays[0], "yyyy-MM-dd")}/${viewDays.length}`;
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop =
@@ -260,87 +268,37 @@ export function WeekView({
     onCreateTaskAt?.(dateOnlyDeadline(day));
   }
 
-  // CSS Grid approach:
-  // Column 1 = 56px
-  // Columns 2 to N+1 = 1fr (minmax)
-  const gridTemplateColumns = `56px repeat(${days}, minmax(${days === 1 ? "0" : "100px"}, 1fr))`;
+  const gridTemplateColumns = `var(--cal-hours) repeat(${viewDays.length}, minmax(0, 1fr))`;
+  const entryHour = Math.ceil(openingHour(showsToday, new Date()));
 
   return (
-    <div
-      ref={scrollRef}
-      // Its own height, so the hours scroll under the day names. Sized by
-      // its content it never scrolled, and always opened at midnight.
-      className="relative max-h-[max(420px,calc(100dvh-280px))] overflow-auto overscroll-contain rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
-      tabIndex={-1}
-    >
+    <div className="@container">
+      <div className="pl-[var(--cal-hours)]">
+        <DayStrip
+          days={weekDays}
+          selected={onlyDay}
+          onSelect={onOpenDay}
+          countOn={(day) => getTasksForDay(day).length}
+        />
+      </div>
+
+      {/* Above the hours, not inside their scroller: there it was pinned at a
+          guessed height, and the day names covered its first task. */}
       <div
-        className={cn(
-          "grid min-h-full",
-          days === 7 ? "min-w-[800px]" : "min-w-[300px]",
-        )}
-        style={{
-          gridTemplateColumns,
-          gridTemplateRows: `auto auto repeat(24, ${HOUR_HEIGHT}px)`,
-        }}
+        className="mt-1 grid border-b border-[var(--border-subtle)]"
+        style={{ gridTemplateColumns }}
       >
-        {/* TOP-LEFT CORNER (Sticky Z-40) */}
-        <div className="sticky top-0 left-0 z-40 border-r border-b border-[var(--color-border)] bg-[var(--color-surface)]" />
-
-        {/* DAY HEADERS (Sticky Z-30) */}
-        {viewDays.map((day, i) => {
-          const today = isToday(day);
-          return (
-            <div
-              key={`header-${day.toISOString()}`}
-              className="sticky top-0 z-30 border-r border-b border-[var(--color-border)] bg-[var(--color-surface)] py-3 text-center last:border-r-0"
-              style={{ gridColumn: i + 2, gridRow: 1 }}
-            >
-              <p
-                className={cn(
-                  "text-caption font-semibold tracking-widest uppercase",
-                  today ? "text-[var(--accent)]" : "text-[var(--color-text-3)]",
-                )}
-              >
-                {format(day, "EEE")}
-              </p>
-              <div
-                className={cn(
-                  "mx-auto mt-0.5 flex h-9 w-9 items-center justify-center rounded-full text-lg font-bold",
-                  today
-                    ? "bg-[var(--accent)] text-[var(--text-on-accent)]"
-                    : "text-[var(--color-text-1)]",
-                )}
-              >
-                {format(day, "d")}
-              </div>
-            </div>
-          );
-        })}
-
-        {/* ALL DAY LABEL (Sticky Z-30) */}
-        <div
-          className="sticky left-0 z-30 flex items-center justify-end border-r border-b border-[var(--color-border)] bg-[var(--color-surface)] py-2 pr-2"
-          style={{ gridColumn: 1, gridRow: 2, top: 76 }}
-        >
-          <span className="text-caption font-medium whitespace-nowrap text-[var(--color-text-3)]">
-            All day
-          </span>
-        </div>
-
-        {/* ALL DAY CELLS (Sticky Z-20 vertically, flow horizontally) */}
-        {viewDays.map((day, i) => {
-          const dayTasks = getTasksForDay(day).filter(
-            (t) => t.deadline && isAllDayTask(t.deadline),
-          );
-          return (
-            <div
-              key={`allday-${day.toISOString()}`}
-              className="sticky z-20 border-r border-b border-[var(--color-border)] bg-[var(--color-surface)] last:border-r-0"
-              style={{ gridColumn: i + 2, gridRow: 2, top: 76 }}
-              onClick={() => handleAllDayClick(day)}
-            >
-              <DroppableAllDay id={`allday-${format(day, "yyyy-MM-dd")}`}>
-                {dayTasks.map((task) => (
+        <span className="cal-hour self-center">All day</span>
+        {viewDays.map((day) => (
+          <div
+            key={`allday-${day.toISOString()}`}
+            className="min-w-0 cursor-pointer border-l border-[var(--border-subtle)]"
+            onClick={() => handleAllDayClick(day)}
+          >
+            <DroppableAllDay id={`allday-${format(day, "yyyy-MM-dd")}`}>
+              {getTasksForDay(day)
+                .filter((t) => t.deadline && isAllDayTask(t.deadline))
+                .map((task) => (
                   <CalendarTaskChip
                     key={task.id}
                     task={task}
@@ -348,95 +306,112 @@ export function WeekView({
                     onEdit={onEditTask}
                   />
                 ))}
-              </DroppableAllDay>
-            </div>
-          );
-        })}
-
-        {/* TIME LABELS (Sticky Left Z-20) */}
-        {HOURS.map((hour) => (
-          <div
-            key={`time-${hour}`}
-            className="relative sticky left-0 z-20 border-r border-[var(--color-border)] bg-[var(--color-surface)]"
-            style={{ gridColumn: 1, gridRow: hour + 3 }}
-          >
-            {hour > 0 && (
-              <span className="text-caption absolute -top-2.5 right-2 leading-none font-medium text-[var(--color-text-3)]">
-                {format(new Date().setHours(hour, 0, 0, 0), "h a")}
-              </span>
-            )}
+            </DroppableAllDay>
           </div>
         ))}
+      </div>
 
-        {/* DAY COLUMNS (Z-10) */}
-        {viewDays.map((day, i) => {
-          const dayTasksForColumn = getTasksForDay(day).filter(
-            (t) => t.deadline && !isAllDayTask(t.deadline),
-          );
-          const isCurrentDay = isToday(day);
-
-          return (
+      <div
+        ref={scrollRef}
+        // Its own height, so the hours scroll under the day names. It reaches
+        // into the page's margin for its scrollbar while the hours keep the
+        // calendar's width, in line with the days and mountains above.
+        className="relative -mr-4 h-[max(400px,calc(100dvh-30rem))] overflow-x-hidden overflow-y-scroll overscroll-contain"
+        tabIndex={-1}
+      >
+        <div
+          className="grid w-[100cqw]"
+          style={{
+            gridTemplateColumns,
+            gridTemplateRows: `repeat(24, ${HOUR_HEIGHT}px)`,
+          }}
+        >
+          {HOURS.map((hour) => (
             <div
-              key={`col-${day.toISOString()}`}
-              className={cn(
-                "relative border-r border-[var(--color-border)] last:border-r-0",
-                isCurrentDay && "bg-[var(--accent)]/[0.02]",
-              )}
-              style={{ gridColumn: i + 2, gridRow: "3 / span 24" }}
+              key={`time-${hour}`}
+              className="relative"
+              style={{ gridColumn: 1, gridRow: hour + 1 }}
             >
-              {/* The 24 droppable slots */}
-              {HOURS.map((hour) => (
-                <DroppableSlot
-                  key={hour}
-                  id={`slot-${format(day, "yyyy-MM-dd")}-${String(hour).padStart(2, "0")}-00`}
-                  hour={hour}
-                  dayIndex={i}
-                  onClick={() => handleSlotClick(day, hour)}
-                />
-              ))}
-
-              {/* Current time indicator */}
-              {isCurrentDay && (
-                <div
-                  className="pointer-events-none absolute right-0 left-0 z-20"
-                  style={{ top: currentTimeTop }}
-                >
-                  <div className="flex items-center">
-                    <div className="-ml-1 h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" />
-                    <div className="h-[1.5px] flex-1 bg-[var(--accent)]" />
-                  </div>
-                </div>
-              )}
-
-              {/* Absolute positioned tasks */}
-              {calculateOverlap(dayTasksForColumn).map(
-                ({ task, left, width }) => {
-                  const top = task.deadline ? getTopOffset(task.deadline) : 0;
-                  const estimatedMinutes = (task.time_estimate as number) || 30;
-                  const minHeight = (estimatedMinutes / 60) * HOUR_HEIGHT;
-
-                  return (
-                    <CalendarTaskChip
-                      key={task.id}
-                      task={task}
-                      variant="week"
-                      style={{
-                        top,
-                        left: `${left}%`,
-                        width: `${width}%`,
-                        height: Math.max(minHeight, 24),
-                        minHeight: Math.max(minHeight, 24),
-                        position: "absolute",
-                        zIndex: 10,
-                      }}
-                      onEdit={onEditTask}
-                    />
-                  );
-                },
+              {hour > 0 && (
+                <span className="cal-hour absolute -top-[0.4em] left-0">
+                  {format(new Date().setHours(hour, 0, 0, 0), "h a")}
+                </span>
               )}
             </div>
-          );
-        })}
+          ))}
+
+          {/* DAY COLUMNS (Z-10) */}
+          {viewDays.map((day, i) => {
+            const dayTasksForColumn = getTasksForDay(day).filter(
+              (t) => t.deadline && !isAllDayTask(t.deadline),
+            );
+            const isCurrentDay = isToday(day);
+
+            return (
+              <div
+                key={`col-${day.toISOString()}`}
+                className={cn(
+                  "relative min-w-0 border-l border-[var(--border-subtle)]",
+                  isCurrentDay && "bg-[var(--accent)]/[0.03]",
+                )}
+                style={{ gridColumn: i + 2, gridRow: "1 / span 24" }}
+              >
+                {/* The 24 droppable slots */}
+                {HOURS.map((hour) => (
+                  <DroppableSlot
+                    key={hour}
+                    id={`slot-${format(day, "yyyy-MM-dd")}-${String(hour).padStart(2, "0")}-00`}
+                    hour={hour}
+                    dayIndex={i}
+                    label={`Add a task on ${format(day, "EEEE d MMMM")} at ${format(new Date(day).setHours(hour, 0, 0, 0), "h a")}`}
+                    isEntry={i === 0 && hour === entryHour}
+                    onClick={() => handleSlotClick(day, hour)}
+                  />
+                ))}
+
+                {/* Current time indicator */}
+                {isCurrentDay && (
+                  <div
+                    className="pointer-events-none absolute right-0 left-0 z-20"
+                    style={{ top: currentTimeTop }}
+                  >
+                    <div className="flex items-center">
+                      <div className="-ml-1 h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" />
+                      <div className="h-[1.5px] flex-1 bg-[var(--accent)]" />
+                    </div>
+                  </div>
+                )}
+
+                {/* Absolute positioned tasks */}
+                {calculateOverlap(dayTasksForColumn).map(
+                  ({ task, left, width }) => {
+                    const top = task.deadline ? getTopOffset(task.deadline) : 0;
+                    const estimatedMinutes =
+                      (task.time_estimate as number) || 30;
+                    const minHeight = (estimatedMinutes / 60) * HOUR_HEIGHT;
+
+                    return (
+                      <CalendarTaskChip
+                        key={task.id}
+                        task={task}
+                        variant="week"
+                        style={{
+                          top: top + 1,
+                          left: `calc(${left}% + 3px)`,
+                          width: `calc(${width}% - 6px)`,
+                          height: Math.max(minHeight, 26) - 2,
+                          position: "absolute",
+                          zIndex: 10,
+                        }}
+                        onEdit={onEditTask}
+                      />
+                    );
+                  },
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
