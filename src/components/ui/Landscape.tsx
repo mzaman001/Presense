@@ -5,6 +5,19 @@ import { RIDGES } from "./landscape-ridges";
 const STARS =
   "M90 40h0M210 112h0M330 28h0M452 84h0M540 150h0M655 46h0M760 98h0M842 22h0M930 132h0M1024 60h0M1130 104h0M1222 34h0M1290 158h0M1384 76h0M1466 124h0M1540 30h0M150 176h0M396 140h0M704 170h0M1080 182h0";
 
+/** Shown at night, in dark mode only. */
+export function LandStars() {
+  return (
+    <svg
+      className="land-stars"
+      viewBox="0 0 1600 240"
+      preserveAspectRatio="xMidYMin slice"
+    >
+      <path d={STARS} />
+    </svg>
+  );
+}
+
 /**
  * The place Presense happens in: a sky, the app's sun, and three ink ridges.
  * On Home it runs behind the greeting and follows the time of day; in the
@@ -38,13 +51,7 @@ export function Landscape({
             } as CSSProperties)
       }
     >
-      <svg
-        className="land-stars"
-        viewBox="0 0 1600 240"
-        preserveAspectRatio="xMidYMin slice"
-      >
-        <path d={STARS} />
-      </svg>
+      <LandStars />
       <div className="land-sun" />
       {place === "home" && (
         // The wrapper flies, not the <svg>: Chrome runs an animation on an

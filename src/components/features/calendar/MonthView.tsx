@@ -35,27 +35,54 @@ function DroppableDay({
   id,
   children,
   className,
-  dayIndex,
   onClick,
   style,
-  ariaLabel,
 }: {
   id: string;
   children: React.ReactNode;
   className?: string;
-  dayIndex: number;
   onClick: () => void;
   style?: React.CSSProperties;
-  ariaLabel: string;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id });
 
+  return (
+    <div
+      ref={setNodeRef}
+      onClick={onClick}
+      className={cn(
+        "transition-colors",
+        isOver && "bg-[var(--accent-dim)]/20",
+        className,
+      )}
+      style={style}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A day's number: adds a task that day, and the arrow keys move between days
+ * from it. A button of its own beside the day's tasks, not a button around
+ * them, which screen readers can't open.
+ */
+function DayNumber({
+  day,
+  dayIndex,
+  count,
+  className,
+  onAdd,
+}: {
+  day: Date;
+  dayIndex: number;
+  count: number;
+  className: string;
+  onAdd: () => void;
+}) {
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.target !== e.currentTarget || e.defaultPrevented) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onClick();
-    } else if (e.key === "ArrowUp") {
+    if (e.defaultPrevented) return;
+    if (e.key === "ArrowUp") {
       e.preventDefault();
       const prevWeekIndex = dayIndex - 7;
       if (prevWeekIndex >= 0) {
@@ -93,23 +120,22 @@ function DroppableDay({
   };
 
   return (
-    <div
-      ref={setNodeRef}
-      tabIndex={0}
-      role="button"
-      aria-label={ariaLabel}
+    <button
+      type="button"
       data-month-slot={dayIndex}
-      onClick={onClick}
+      aria-label={`Calendar day ${format(day, "EEEE, MMMM d, yyyy")}, ${count} task${count === 1 ? "" : "s"}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onAdd();
+      }}
       onKeyDown={handleKeyDown}
       className={cn(
-        "transition-colors outline-none focus:bg-[var(--surface-active)]",
-        isOver && "bg-[var(--accent-dim)]/20",
+        "font-heading mb-1 block min-w-7 rounded-[var(--radius-sm)] px-1 text-left text-[1.1875rem] leading-7",
         className,
       )}
-      style={style}
     >
-      {children}
-    </div>
+      {format(day, "d")}
+    </button>
   );
 }
 
@@ -145,18 +171,18 @@ function DayPopover({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={handleKeyDown}
       className={cn(
-        "absolute left-0 z-50 w-64 space-y-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-2xl",
+        "absolute left-0 z-50 w-64 cursor-default space-y-1.5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 shadow-[var(--shadow-card)]",
         isBottomRow ? "bottom-full mb-1" : "top-full mt-1",
       )}
     >
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold text-[var(--color-text-1)]">
+        <span className="text-body font-medium text-[var(--text-1)]">
           {format(date, "EEEE, MMMM d")}
         </span>
         <button
           onClick={onClose}
           aria-label="Close day tasks"
-          className="-mr-1.5 flex size-8 items-center justify-center rounded-full text-[var(--text-3)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+          className="-mr-1.5 flex size-9 items-center justify-center rounded-full text-[var(--text-3)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
         >
           <UiIcon size={14} icon={X} />
         </button>
@@ -219,22 +245,22 @@ export function MonthView({
     }
   };
 
-  const gridTemplateColumns = "repeat(7, minmax(100px, 1fr))";
+  const gridTemplateColumns = "repeat(7, minmax(0, 1fr))";
 
   return (
-    <div className="h-full overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
+    <div>
       <div
-        className="grid min-h-full min-w-[700px]"
+        className="grid"
         style={{
           gridTemplateColumns,
-          gridTemplateRows: `auto repeat(${Math.ceil(allDays.length / 7)}, minmax(100px, 1fr))`,
+          gridTemplateRows: `auto repeat(${Math.ceil(allDays.length / 7)}, minmax(112px, auto))`,
         }}
       >
         {/* HEADERS */}
         {DAY_HEADERS.map((d, i) => (
           <div
             key={d}
-            className="text-caption sticky top-0 z-30 border-b border-[var(--color-border)] bg-[var(--color-surface)] py-3 text-center font-semibold tracking-widest text-[var(--color-text-3)] uppercase"
+            className="text-ui border-b border-[var(--border-subtle)] py-2.5 text-center text-[var(--text-2)]"
             style={{ gridColumn: i + 1, gridRow: 1 }}
           >
             {d}
@@ -258,34 +284,27 @@ export function MonthView({
             <DroppableDay
               key={day.toISOString()}
               id={`date-${format(day, "yyyy-MM-dd")}`}
-              dayIndex={index}
               onClick={() => handleDayClick(day)}
-              ariaLabel={`Calendar day ${format(day, "EEEE, MMMM d, yyyy")}, ${dayTasks.length} task${dayTasks.length === 1 ? "" : "s"}`}
               className={cn(
-                "relative cursor-pointer border-r border-b border-[var(--color-border)] p-1.5 hover:bg-[var(--surface-1)]",
-                !isCurrentMonth && "opacity-40",
+                "relative min-w-0 cursor-pointer border-r border-b border-[var(--border-subtle)] p-1.5 hover:bg-[var(--surface-hover)]",
                 today && "bg-[var(--accent)]/[0.04]",
                 col === 7 && "border-r-0",
               )}
               style={{ gridColumn: col, gridRow: row }}
             >
-              <div className="mb-1.5 flex items-center justify-between">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDayClick(day);
-                  }}
-                  tabIndex={-1} // Handled by parent div
-                  className={cn(
-                    "pointer-events-none flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold transition-colors",
-                    today
-                      ? "bg-[var(--accent)] text-[var(--text-on-accent)]"
-                      : "text-[var(--color-text-2)]",
-                  )}
-                >
-                  {format(day, "d")}
-                </button>
-              </div>
+              <DayNumber
+                day={day}
+                dayIndex={index}
+                count={dayTasks.length}
+                onAdd={() => handleDayClick(day)}
+                className={
+                  today
+                    ? "font-medium text-[var(--accent-text)]"
+                    : isCurrentMonth
+                      ? "text-[var(--text-1)]"
+                      : "text-[var(--text-3)]"
+                }
+              />
 
               <div className="space-y-0.5">
                 {visible.map((task) => (
@@ -304,9 +323,9 @@ export function MonthView({
                         isSameDay(day, popoverDay ?? new Date(0)) ? null : day,
                       );
                     }}
-                    aria-label={`Show all ${dayTasks.length} tasks for ${format(day, "MMMM d")}`}
+                    aria-label={`+${overflow} more, show all ${dayTasks.length} tasks for ${format(day, "MMMM d")}`}
                     aria-expanded={!!isPopoverOpen}
-                    className="text-caption w-full rounded px-1.5 py-0.5 text-left font-semibold text-[var(--accent)] hover:underline focus-visible:bg-[var(--surface-active)] focus-visible:outline-none"
+                    className="text-ui w-full rounded px-2 py-1 text-left font-medium text-[var(--accent-text)] hover:underline focus-visible:bg-[var(--surface-active)] focus-visible:outline-none"
                   >
                     +{overflow} more
                   </button>

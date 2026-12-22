@@ -148,6 +148,7 @@
      Navigation all size themselves from these; an undefined one makes the
      whole calc() invalid and the property silently drops. */
   --sidebar-w-collapsed: 72px;
+  --cal-hours: 56px;
   --sidebar-w-expanded: 248px;
   --mobile-top-bar-h: 56px;
   --mobile-bottom-nav-h: 74px; /* 64px dock + 10px lift off the edge */
@@ -2253,6 +2254,174 @@ h6 {
     }
   }
 
+  /* --- A week as a mountain range (ui/WeekScene.tsx) ----------------
+     The calendar and the week in review. The scene is the page's own header,
+     so the sky ends exactly where the range does, and each peak is over the
+     column of its day at any width. */
+  .week-scene {
+    position: relative;
+  }
+  .do-page:has(> .do-body > .week-scene) > :is(.land, h1) {
+    display: none;
+  }
+  .land[data-place="week"] {
+    z-index: -1;
+    top: calc(
+      -1 *
+        (
+          env(safe-area-inset-top, 0px) + var(--mobile-top-bar-h) +
+            var(--space-2)
+        )
+    );
+    bottom: 0;
+    left: 50%;
+    width: 100vw;
+    margin-left: -50vw;
+  }
+  /* Stars only in the open sky, never behind the words. */
+  .land[data-place="week"] .land-stars {
+    mask-image: linear-gradient(90deg, transparent 48%, #000 60%);
+  }
+  @media (max-width: 767px) {
+    .land[data-place="week"] .land-stars {
+      display: none;
+    }
+  }
+  .land.week-range {
+    position: relative;
+    height: 124px;
+    margin-top: 4px;
+    overflow: visible;
+    contain: none;
+    background: none;
+  }
+  .week-range-rise {
+    position: absolute;
+    inset: 0;
+  }
+  .week-range svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .week-range .land-sun {
+    --sun-d: 36px;
+    width: var(--sun-d);
+    height: var(--sun-d);
+    top: 0;
+    margin-left: calc(var(--sun-d) / -2);
+    transform: translateY(calc(var(--peak) - var(--sun-d) * 0.62));
+    transition: transform var(--dur-slow) var(--ease-in-out);
+  }
+  .week-range-top {
+    stop-color: color-mix(in srgb, var(--land-ink) 46%, var(--land-haze));
+  }
+  .week-range-foot {
+    stop-color: var(--bg-base);
+  }
+  @media (min-width: 768px) {
+    .land[data-place="week"] {
+      top: calc(-1 * var(--space-16));
+      width: calc(100vw - var(--sidebar-w-collapsed));
+      margin-left: calc((100vw - var(--sidebar-w-collapsed)) / -2);
+    }
+    .week-range[data-columns="hours"] {
+      margin-left: var(--cal-hours);
+    }
+    .week-range .land-sun {
+      --sun-d: 50px;
+    }
+    /* Not on phones: movement during a phone's page load holds it up. */
+    .week-range-rise {
+      animation: week-rise 420ms var(--ease-out);
+    }
+  }
+  @keyframes week-rise {
+    from {
+      transform: translateY(22px);
+    }
+  }
+
+  /* --- Calendar ----------------------------------------------------- */
+  .cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .cal-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 60px;
+    padding-block: 7px 8px;
+    border-radius: 16px;
+    font-size: var(--text-ui);
+    line-height: 18px;
+    color: var(--text-2);
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .cal-day-number {
+    font-family: var(--font-heading);
+    font-size: 1.5625rem;
+    line-height: 1.2;
+    font-variant-numeric: lining-nums;
+    color: var(--text-1);
+  }
+  .cal-day[aria-current="date"] .cal-day-number {
+    color: var(--accent-text);
+  }
+  @media (hover: hover) {
+    .cal-day:hover {
+      background: var(--surface-hover);
+    }
+  }
+  /* The chosen day's ground, gliding from one day to the next. */
+  .cal-day-ground {
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--text-1) 8%, var(--bg-base));
+  }
+  /* A task on the calendar: its category's colour down the side and in the
+     ground, opaque so the hour lines don't run through the words. */
+  .cal-task {
+    position: relative;
+    overflow: hidden;
+    padding: 3px 8px 3px 11px;
+    border-radius: 8px;
+    font-size: var(--text-ui);
+    line-height: 18px;
+    text-align: left;
+    color: var(--text-1);
+    background: color-mix(in srgb, var(--k) 15%, var(--bg-base));
+    cursor: grab;
+    user-select: none;
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .cal-task:active {
+    cursor: grabbing;
+  }
+  .cal-task::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: var(--k);
+  }
+  @media (hover: hover) {
+    .cal-task:hover {
+      background: color-mix(in srgb, var(--k) 24%, var(--bg-base));
+    }
+  }
+  .cal-hour {
+    font-size: var(--text-ui);
+    line-height: 1;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
   /* --- Home on the landscape -------------------------------------- */
   .home-title {
     font-size: clamp(2.375rem, 1.6rem + 3vw, 3.5rem);
@@ -2357,12 +2526,12 @@ h6 {
     }
   }
 
-  :root.reduce-motion :is(.land, .focus-ring) *,
+  :root.reduce-motion :is(.land, .focus-ring, .week-range) *,
   :root.reduce-motion :is(.focus-breath, .focus-content) {
     animation: none;
   }
   @media (prefers-reduced-motion: reduce) {
-    :is(.land, .focus-ring) *,
+    :is(.land, .focus-ring, .week-range) *,
     .focus-breath,
     .focus-content {
       animation: none;

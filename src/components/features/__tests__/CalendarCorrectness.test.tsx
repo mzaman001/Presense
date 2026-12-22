@@ -2,8 +2,6 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DndContext } from "@dnd-kit/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { addMonths, format } from "date-fns";
 import {
   act,
   cleanup,
@@ -29,8 +27,30 @@ const task = makeTask({
   title: "Calendar regression task",
   deadline: date.toISOString(),
 });
-const taskName = `Edit task: ${task.title}`;
+// The hours also say the time: "Edit task: …, 9:00 AM".
+const taskName = new RegExp(`^Edit task: ${task.title}`);
 const dayName = /Calendar day Thursday, September 17, 2026/;
+
+/** The calendar with its date held, as the Do page holds it. */
+function Calendar(props: Partial<React.ComponentProps<typeof CalendarView>>) {
+  const [date, setDate] = React.useState<Date | null>(null);
+  const today = new Date(2026, 0, 31);
+  return (
+    <CalendarView
+      tasks={[]}
+      onEditTask={vi.fn()}
+      span="month"
+      onSpan={vi.fn()}
+      date={date ?? today}
+      onDate={setDate}
+      {...props}
+    />
+  );
+}
+const monthShown = (name: string) =>
+  screen.getByRole("button", {
+    name: new RegExp(`Calendar day .*${name} 15, `),
+  });
 
 function renderMonth(tasks = [task]) {
   const onCreateTaskAt = vi.fn();
@@ -59,8 +79,10 @@ describe("MonthView interaction boundaries", () => {
     const day = screen.getByRole("button", { name: dayName });
     fireEvent.click(day);
     expect(onCreateTaskAt).toHaveBeenCalledExactlyOnceWith(date);
-    fireEvent.click(day.querySelector(".space-y-0\\.5")!);
+    fireEvent.click(day.parentElement!.querySelector(".space-y-0\\.5")!);
     expect(onCreateTaskAt).toHaveBeenCalledTimes(2);
+    fireEvent.click(day.parentElement!);
+    expect(onCreateTaskAt).toHaveBeenCalledTimes(3);
     expect(onCreateTaskAt).toHaveBeenLastCalledWith(date);
   });
 
@@ -70,7 +92,9 @@ describe("MonthView interaction boundaries", () => {
       const { onCreateTaskAt } = renderMonth([]);
       const day = screen.getByRole("button", { name: dayName });
       day.focus();
-      fireEvent.keyDown(day, { key });
+      // A real button: the browser turns the key into a click unless the
+      // arrow-key handler swallows it.
+      if (fireEvent.keyDown(day, { key })) fireEvent.click(day);
       expect(onCreateTaskAt).toHaveBeenCalledExactlyOnceWith(date);
     },
   );
@@ -90,7 +114,7 @@ describe("MonthView interaction boundaries", () => {
       );
       const { onCreateTaskAt } = renderMonth(tasks);
       const overflow = screen.getByRole("button", {
-        name: "Show all 4 tasks for September 17",
+        name: "+1 more, show all 4 tasks for September 17",
       });
       overflow.focus();
       expect(fireEvent.keyDown(overflow, { key })).toBe(true);
@@ -106,7 +130,9 @@ describe("MonthView interaction boundaries", () => {
     );
     const { onCreateTaskAt } = renderMonth(tasks);
     fireEvent.click(
-      screen.getByRole("button", { name: "Show all 4 tasks for September 17" }),
+      screen.getByRole("button", {
+        name: "+1 more, show all 4 tasks for September 17",
+      }),
     );
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByText("Thursday, September 17"));
@@ -202,48 +228,38 @@ describe("CalendarView keyboard scope", () => {
   });
 
   it("keeps day navigation inside the month and root navigation on the root", () => {
-    const today = new Date();
     const queryClient = new QueryClient();
     const { container } = render(
       <QueryClientProvider client={queryClient}>
-        <NuqsTestingAdapter searchParams="?subview=month">
-          <CalendarView tasks={[]} onEditTask={vi.fn()} />
-        </NuqsTestingAdapter>
+        <Calendar />
       </QueryClientProvider>,
     );
     const days = screen.getAllByRole("button", { name: /^Calendar day/ });
     days[10].focus();
     fireEvent.keyDown(days[10], { key: "ArrowRight", code: "ArrowRight" });
     expect(days[11]).toHaveFocus();
-    expect(screen.getByRole("heading")).toHaveTextContent(
-      format(today, "MMMM yyyy"),
-    );
+    expect(monthShown("January")).toBeInTheDocument();
     const root = container.firstElementChild as HTMLElement;
     root.focus();
     fireEvent.keyDown(root, { key: "ArrowRight", code: "ArrowRight" });
-    expect(screen.getByRole("heading")).toHaveTextContent(
-      format(addMonths(today, 1), "MMMM yyyy"),
-    );
+    // From 31 January: February, not March.
+    expect(monthShown("February")).toBeInTheDocument();
     fireEvent.keyDown(root, { key: "t" });
-    expect(screen.getByRole("heading")).toHaveTextContent(
-      format(today, "MMMM yyyy"),
-    );
+    expect(monthShown("January")).toBeInTheDocument();
   });
 
   it("leaves task arrows available to the real keyboard sensor without changing months or creating tasks", async () => {
-    const today = new Date();
+    const today = new Date(2026, 0, 31, 9);
     const currentTask = makeTask({ ...task, deadline: today.toISOString() });
     const onCreateTaskAt = vi.fn();
     const onEditTask = vi.fn();
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <NuqsTestingAdapter searchParams="?subview=month">
-          <CalendarView
-            tasks={[currentTask]}
-            onEditTask={onEditTask}
-            onCreateTaskAt={onCreateTaskAt}
-          />
-        </NuqsTestingAdapter>
+        <Calendar
+          tasks={[currentTask]}
+          onEditTask={onEditTask}
+          onCreateTaskAt={onCreateTaskAt}
+        />
       </QueryClientProvider>,
     );
     const chip = screen.getByRole("button", { name: taskName });
@@ -253,9 +269,7 @@ describe("CalendarView keyboard scope", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     fireEvent.keyDown(chip, { key: "ArrowRight", code: "ArrowRight" });
     expect(chip).toHaveFocus();
-    expect(screen.getByRole("heading")).toHaveTextContent(
-      format(today, "MMMM yyyy"),
-    );
+    expect(monthShown("January")).toBeInTheDocument();
     await waitFor(() => expect(chip.style.transform).toContain("25px"));
     fireEvent.keyDown(chip, { key: "Escape", code: "Escape" });
     await waitFor(() =>

@@ -12,7 +12,7 @@ import { Task } from "@/types/calendar";
 
 interface CalendarTaskChipProps {
   task: Task;
-  /** "week" = positioned chip in hourly grid, "month" = compact horizontal pill */
+  /** "week" is placed among the hours and shows its time. */
   variant: "week" | "month" | "allday";
   style?: React.CSSProperties;
   onEdit?: (task: Task) => void;
@@ -71,89 +71,12 @@ export function CalendarTaskChip({
   const keyboardHint = onEdit
     ? "Click or press F2 to edit. Press Enter or Space to drag."
     : "Press Enter or Space to drag.";
-  const taskLabel = `Edit task: ${task.title}`;
-
-  if (variant === "month") {
-    return (
-      <div
-        ref={setNodeRef}
-        {...listeners}
-        {...attributes}
-        role="button"
-        tabIndex={0}
-        aria-label={taskLabel}
-        aria-keyshortcuts={onEdit ? "F2" : undefined}
-        title={keyboardHint}
-        onClick={(e) => {
-          e.stopPropagation();
-          onEdit?.(task);
-        }}
-        onKeyDown={handleKeyDown}
-        className={cn(
-          "text-caption flex w-full cursor-grab items-center gap-1 truncate rounded px-1.5 py-0.5 font-medium select-none active:cursor-grabbing",
-          "transition-opacity",
-          isBeingDragged ? "opacity-30" : "opacity-100",
-        )}
-        style={{
-          ...draggableStyle,
-          backgroundColor: `color-mix(in srgb, ${categoryColor} 13%, transparent)`,
-          borderLeft: `2px solid ${categoryColor}`,
-        }}
-      >
-        {priorityColor && (
-          <span
-            className="h-1 w-1 shrink-0 rounded-full"
-            style={{ backgroundColor: priorityColor }}
-          />
-        )}
-        <span className="truncate">{task.title}</span>
-      </div>
-    );
-  }
-
-  if (variant === "allday") {
-    return (
-      <div
-        ref={setNodeRef}
-        {...listeners}
-        {...attributes}
-        role="button"
-        tabIndex={0}
-        aria-label={taskLabel}
-        aria-keyshortcuts={onEdit ? "F2" : undefined}
-        title={keyboardHint}
-        onClick={(e) => {
-          e.stopPropagation();
-          onEdit?.(task);
-        }}
-        onKeyDown={handleKeyDown}
-        className={cn(
-          "flex cursor-grab items-center gap-1.5 truncate rounded-md px-2 py-1 text-xs font-medium select-none active:cursor-grabbing",
-          "transition-opacity",
-          isBeingDragged ? "opacity-30" : "opacity-100",
-        )}
-        style={{
-          ...draggableStyle,
-          backgroundColor: `color-mix(in srgb, ${categoryColor} 15%, transparent)`,
-          borderLeft: `2.5px solid ${categoryColor}`,
-          color: "var(--color-text-1)",
-        }}
-      >
-        {priorityColor && (
-          <span
-            className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: priorityColor }}
-          />
-        )}
-        <span className="truncate">{task.title}</span>
-      </div>
-    );
-  }
-
-  // Week view — positioned chip
-  const timeLabel = task.deadline
-    ? format(new Date(task.deadline), "h:mm a")
-    : null;
+  const timeLabel =
+    variant === "week" && task.deadline
+      ? format(new Date(task.deadline), "h:mm a")
+      : null;
+  // Room for a second line of title, or only for the title itself.
+  const height = typeof style?.height === "number" ? style.height : 0;
 
   return (
     <div
@@ -162,7 +85,7 @@ export function CalendarTaskChip({
       {...attributes}
       role="button"
       tabIndex={0}
-      aria-label={taskLabel}
+      aria-label={`Edit task: ${task.title}${timeLabel ? `, ${timeLabel}` : ""}`}
       aria-keyshortcuts={onEdit ? "F2" : undefined}
       title={keyboardHint}
       onClick={(e) => {
@@ -170,31 +93,27 @@ export function CalendarTaskChip({
         onEdit?.(task);
       }}
       onKeyDown={handleKeyDown}
-      className={cn(
-        "group absolute right-1 left-1 cursor-grab overflow-hidden rounded-md px-2 py-1 select-none active:cursor-grabbing",
-        "shadow-sm transition-opacity",
-        isBeingDragged ? "opacity-0" : "opacity-100",
-      )}
-      style={{
-        ...draggableStyle,
-        backgroundColor: `color-mix(in srgb, ${categoryColor} 19%, transparent)`,
-        borderLeft: `3px solid ${categoryColor}`,
-        border: `1px solid color-mix(in srgb, ${categoryColor} 25%, transparent)`,
-        borderLeftWidth: "3px",
-      }}
+      className={cn("cal-task", isBeingDragged && "opacity-30")}
+      style={{ ...draggableStyle, "--k": categoryColor } as React.CSSProperties}
     >
-      <p className="text-meta truncate leading-tight font-semibold text-[var(--color-text-1)]">
+      <div
+        className={cn(
+          "font-medium",
+          height >= 58 ? "line-clamp-2" : "truncate",
+        )}
+      >
+        {priorityColor && (
+          <span
+            aria-hidden="true"
+            className="mr-1.5 inline-block size-1.5 rounded-full align-middle"
+            style={{ backgroundColor: priorityColor }}
+          />
+        )}
         {task.title}
-      </p>
-      {timeLabel && (
-        <p className="text-caption mt-0.5 leading-tight text-[var(--color-text-3)]">
-          {timeLabel}
-        </p>
+      </div>{" "}
+      {timeLabel && height >= 40 && (
+        <div className="truncate text-[var(--text-2)]">{timeLabel}</div>
       )}
-      {/* Resize handle visual affordance */}
-      <div className="row-actions absolute right-0 bottom-0 left-0 flex h-[6px] cursor-s-resize items-center justify-center">
-        <div className="h-[2px] w-6 rounded-full bg-[var(--border-strong)]" />
-      </div>
     </div>
   );
 }
@@ -209,19 +128,10 @@ export function CalendarTaskChipOverlay({ task }: { task: Task }) {
 
   return (
     <div
-      className="pointer-events-none scale-105 rotate-1 overflow-hidden rounded-md px-2 py-1 shadow-2xl"
-      style={{
-        backgroundColor: `color-mix(in srgb, ${categoryColor} 25%, transparent)`,
-        borderLeft: `3px solid ${categoryColor}`,
-        border: `1px solid color-mix(in srgb, ${categoryColor} 38%, transparent)`,
-        borderLeftWidth: "3px",
-        width: 160,
-        minHeight: 40,
-      }}
+      className="cal-task pointer-events-none w-40 scale-[1.03] shadow-[var(--shadow-card)]"
+      style={{ "--k": categoryColor } as React.CSSProperties}
     >
-      <p className="text-meta truncate leading-tight font-semibold text-[var(--color-text-1)]">
-        {task.title}
-      </p>
+      <div className="truncate font-medium">{task.title}</div>
     </div>
   );
 }

@@ -13,13 +13,22 @@ import React, {
   useCallback,
   useMemo,
   useRef,
+  useSyncExternalStore,
 } from "react";
 import { m, AnimatePresence } from "framer-motion";
 import { createClient, safeMutate } from "@/lib/supabase";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TaskCard } from "@/components/features/TaskCard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Wind, CheckCircle2, Trash2, Archive } from "lucide-react";
+import {
+  Plus,
+  Wind,
+  CheckCircle2,
+  Trash2,
+  Archive,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import Link from "next/link";
 import { useRealtime } from "@/hooks/useRealtime";
 import { useQueryState, parseAsString, parseAsStringEnum } from "nuqs";
@@ -41,6 +50,21 @@ import { Button } from "@/components/ui/button";
 import { Icon as UiIcon } from "@/components/ui/Icon";
 import dynamic from "next/dynamic";
 import { withPreload } from "@/lib/preloadable";
+import { WeekRange, WeekSky } from "@/components/ui/WeekScene";
+import {
+  columnCounts,
+  countByDate,
+  localDate,
+  localKey,
+  monthTitle,
+  stepDate,
+  weekdayOf,
+  weekLabel,
+  weekOf,
+  type CalendarSpan,
+} from "@/lib/calendar-week";
+import { hourIn } from "@/lib/greeting";
+import { skyFor } from "@/lib/sky";
 import { TaskAddPanel } from "@/components/features/TaskAddPanelLazy";
 import {
   fetchActiveTasks,
@@ -51,7 +75,12 @@ import {
 import { bucketTasks, type Clock as ListClock } from "@/lib/do-buckets";
 import { useShallow } from "zustand/shallow";
 import { DisplayClockProvider, useLiveClock } from "@/lib/display-clock";
-import { deviceTimeZone, formatShortDateWithYear } from "@/lib/zoned-date";
+import {
+  dateKeyIn,
+  deviceTimeZone,
+  formatLongDate,
+  formatShortDateWithYear,
+} from "@/lib/zoned-date";
 import { friendlyError } from "@/lib/friendly-error";
 
 // Only after a reminder is tapped, so it stays out of Do's initial JS.
@@ -76,6 +105,8 @@ export const CalendarView = withPreload(
   ),
   () => import("@/components/features/calendar/CalendarView"),
 );
+
+const noSubscription = () => () => {};
 
 /**
  * The task row shape comes from the generated Database types rather than a
@@ -326,6 +357,45 @@ function DoBoard({
     localStorage.setItem("presense_do_view", mode);
   };
 
+  // The calendar's range and date live here, not in the calendar: its title
+  // and mountains are the page's header, drawn before its grids have loaded.
+  const [span, setSpan] = useQueryState<CalendarSpan>(
+    "subview",
+    parseAsStringEnum<CalendarSpan>(["day", "week", "month"]).withDefault(
+      "week",
+    ),
+  );
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("subview")) return;
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem("presense_calendar_view");
+    } catch {
+      return;
+    }
+    if (stored === "day" || stored === "month") void setSpan(stored);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const chooseSpan = (next: CalendarSpan) => {
+    void setSpan(next);
+    try {
+      localStorage.setItem("presense_calendar_view", next);
+    } catch {
+      // Storage can be unavailable (private mode); it just isn't remembered.
+    }
+  };
+  // The grids read the device's own clock, so the peaks over them do too.
+  const deviceZone = useSyncExternalStore(
+    noSubscription,
+    deviceTimeZone,
+    () => clock.timeZone ?? "UTC",
+  );
+  const todayKey = dateKeyIn(new Date(clock.now), deviceZone);
+  // Null follows today, past midnight as well.
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const dateKey = pickedDate ?? todayKey;
+  const calendarDate = useMemo(() => localDate(dateKey), [dateKey]);
+
   const [showArchive, setShowArchive] = useState(false);
   const [archivedTasks, setArchivedTasks] = useState<Task[]>([]);
   // A page at a time: it used to load every task ever completed.
@@ -489,6 +559,72 @@ function DoBoard({
   const doCats = userSettings?.do_categories || DEFAULT_DO_CATEGORIES;
   const CATEGORIES = ["all", ...doCats];
 
+  const inCalendar = viewMode === "calendar" && !showArchive;
+  const week = weekOf(dateKey);
+  const peaks = useMemo(
+    () =>
+      columnCounts(
+        countByDate(
+          tasks
+            .filter(
+              (t) => categoryFilter === "all" || t.category === categoryFilter,
+            )
+            .map((t) => t.deadline),
+          deviceZone,
+        ),
+        dateKey,
+        span,
+      ),
+    [tasks, categoryFilter, deviceZone, dateKey, span],
+  );
+  const todayInView =
+    span === "month"
+      ? todayKey.slice(0, 7) === dateKey.slice(0, 7)
+      : week.includes(todayKey);
+  const sky = skyFor(hourIn(clock.timeZone, new Date(clock.now)));
+
+  const spanControl = (className?: string) => (
+    <SegmentedControl<CalendarSpan>
+      label="Calendar range"
+      className={className}
+      value={span}
+      onChange={chooseSpan}
+      options={[
+        { label: "Day", value: "day" },
+        { label: "Week", value: "week" },
+        { label: "Month", value: "month" },
+      ]}
+    />
+  );
+
+  // Category filters: they scroll sideways on phones.
+  const filters = (
+    <div
+      role="group"
+      aria-label="Filter by category"
+      className="-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+    >
+      {CATEGORIES.map((cat) => (
+        <button
+          key={cat}
+          type="button"
+          onClick={() => setCategoryFilter(cat)}
+          aria-pressed={categoryFilter === cat}
+          className={cn("chip shrink-0 capitalize", cat !== "all" && "chip-k")}
+          style={
+            cat === "all"
+              ? undefined
+              : ({
+                  "--k": categoryInk(cat, userSettings?.do_category_colors),
+                } as React.CSSProperties)
+          }
+        >
+          {cat}
+        </button>
+      ))}
+    </div>
+  );
+
   const column = (title: string, list: Task[]) =>
     list.length > 0 || isBoardView ? (
       <Column
@@ -506,12 +642,63 @@ function DoBoard({
   const further = upcoming.length + someday.length > 0;
 
   return (
-    <div className="flex h-full flex-col gap-6">
-      <div>
-        <DoTrail progress={day.progress} allDone={day.allDone} />
-        <p className="do-count text-body text-[var(--text-2)]">
-          {dayProgressLabel(day)}
-        </p>
+    <div
+      className={cn(
+        "do-body flex h-full flex-col",
+        inCalendar ? "gap-1" : "gap-6",
+      )}
+    >
+      {/* One tree for every view, so the tabs stay put (and keep the
+          keyboard's place) while what's around them changes. */}
+      <div className={inCalendar ? "week-scene" : undefined}>
+        {inCalendar ? (
+          <div className="cal-head">
+            <WeekSky sky={sky} />
+            <h1 className="home-title font-heading text-[var(--text-1)]">
+              {monthTitle(dateKey, todayKey)}
+            </h1>
+            <div className="mt-1 mb-2 flex min-h-11 items-center gap-1">
+              <p
+                aria-live="polite"
+                className="text-body mr-auto text-[var(--text-2)] md:mr-3"
+              >
+                {span === "week"
+                  ? weekLabel(week)
+                  : span === "day"
+                    ? formatLongDate(new Date(`${dateKey}T12:00:00Z`), "UTC")
+                    : `${peaks.reduce((a, b) => a + b, 0) || "Nothing"} due this month`}
+              </p>
+              {([-1, 1] as const).map((by) => (
+                <button
+                  key={by}
+                  type="button"
+                  onClick={() => setPickedDate(stepDate(dateKey, span, by))}
+                  aria-label={`${by < 0 ? "Previous" : "Next"} ${span}`}
+                  className="flex size-11 items-center justify-center rounded-full text-[var(--text-2)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]"
+                >
+                  <UiIcon
+                    size={20}
+                    icon={by < 0 ? ChevronLeft : ChevronRight}
+                  />
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPickedDate(null)}
+                className="chip chip-quiet"
+              >
+                Today
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <DoTrail progress={day.progress} allDone={day.allDone} />
+            <p className="do-count text-body text-[var(--text-2)]">
+              {dayProgressLabel(day)}
+            </p>
+          </div>
+        )}
         <div className="do-toolbar">
           <SegmentedControl
             look="tabs"
@@ -532,6 +719,7 @@ function DoBoard({
             label="Task view"
           />
           <div className="flex shrink-0 items-center gap-1 md:gap-2">
+            {inCalendar && spanControl("max-md:hidden")}
             <button
               type="button"
               onClick={() => setShowArchive(!showArchive)}
@@ -560,34 +748,17 @@ function DoBoard({
             </Button>
           </div>
         </div>
-        {/* Category filters: scroll sideways on phones. */}
-        <div
-          role="group"
-          aria-label="Filter by category"
-          className="-mx-4 mt-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
-        >
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoryFilter(cat)}
-              aria-pressed={categoryFilter === cat}
-              className={cn(
-                "chip shrink-0 capitalize",
-                cat !== "all" && "chip-k",
-              )}
-              style={
-                cat === "all"
-                  ? undefined
-                  : ({
-                      "--k": categoryInk(cat, userSettings?.do_category_colors),
-                    } as React.CSSProperties)
-              }
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        {inCalendar ? (
+          <WeekRange
+            sky={sky}
+            counts={peaks}
+            today={todayInView ? weekdayOf(todayKey) : -1}
+            columns={span === "month" ? undefined : "hours"}
+            rise={span === "month" ? dateKey.slice(0, 7) : week[0]}
+          />
+        ) : (
+          <div className="mt-4">{filters}</div>
+        )}
       </div>
 
       {!showArchive && viewMode !== "calendar" && (
@@ -682,6 +853,12 @@ function DoBoard({
           onEditTask={openEditPanel}
           onCreateTaskAt={openCreatePanelAt}
           categoryFilter={categoryFilter}
+          span={span}
+          onSpan={chooseSpan}
+          date={calendarDate}
+          onDate={(date) => setPickedDate(date && localKey(date))}
+          spanControl={spanControl("segmented-fill")}
+          filters={filters}
         />
       ) : viewMode === "today" ? (
         <div className={cn("do-columns", !isBoardView && "do-columns-single")}>

@@ -1,20 +1,10 @@
 "use client";
 
 import { removeTaskFromCaches, type TaskRecord } from "@/lib/task-cache";
-import { useUserId } from "@/components/providers/SessionProvider";
 import { Suspense, use, useState, useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase";
-import { GlassCard } from "@/components/ui/GlassCard";
-import {
-  Play,
-  ArrowRight,
-  CheckCircle2,
-  Sparkles,
-  CalendarDays,
-  Inbox,
-  Save,
-} from "lucide-react";
+import { Play, ArrowRight, CheckCircle2, Sparkles, Inbox } from "lucide-react";
 import { m, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { TaskAddPanel } from "@/components/features/TaskAddPanelLazy";
@@ -33,7 +23,6 @@ import { useShallow } from "zustand/shallow"; // PERF-14: partial subscription
 import { Button } from "@/components/ui/button";
 import { Icon as UiIcon } from "@/components/ui/Icon";
 import {
-  fetchDashboardRows,
   plannedDaysIn,
   summarizeDashboard,
   type DashboardRows,
@@ -52,15 +41,27 @@ import {
   useLiveClock,
 } from "@/lib/display-clock";
 import {
-  addDaysKey,
   dateKeyIn,
   deviceTimeZone,
   formatLongDate,
   formatShortDate,
-  formatShortDateWithYear,
-  weekdayIndexIn,
 } from "@/lib/zoned-date";
-import { appendThreadEntry } from "@/lib/think-threads";
+import { DAY_NAMES } from "@/lib/week-words";
+import { useDashboardRows } from "@/hooks/useDashboardRows";
+import { withPreload } from "@/lib/preloadable";
+import dynamic from "next/dynamic";
+
+// Opened once a week at most, so Home doesn't carry it.
+const WeekReview = withPreload(
+  dynamic(
+    () => import("./WeekReview").then((m) => ({ default: m.WeekReview })),
+    {
+      ssr: false,
+      loading: () => <div className="min-h-dvh" />,
+    },
+  ),
+  () => import("./WeekReview"),
+);
 
 /** Shared with Do and TaskCard — one generated shape, not a local copy. */
 type TaskItem = TaskRecord;
@@ -183,41 +184,42 @@ export function HomeView({
   const [showReview, setShowReview] = useState(false);
   return (
     <DisplayClockProvider clock={clock}>
-      <div className="relative space-y-8">
-        <Landscape
-          place="home"
-          sky={skyFor(hourIn(clock.timeZone, new Date(clock.now)))}
-        />
-        <HomeHeaderBar
-          header={header}
-          clock={clock}
-          showReview={showReview}
-          onCloseReview={() => setShowReview(false)}
-          badge={
-            <Suspense fallback={null}>
-              <StreamedRitualBadge rowsPromise={rowsPromise} clock={clock} />
-            </Suspense>
-          }
-        />
-
-        <ContextualTip
-          id="home"
-          title="You're all set"
-          description={`Quick Capture takes anything, typed, spoken or shared from another app. Your Evening review opens at ${header.eveningReview}. And there are no streaks here: miss a day and nothing breaks.`}
-        />
-
-        <Suspense fallback={<HomeSkeleton />}>
-          <StreamedDashboard
-            rowsPromise={rowsPromise}
-            clock={clock}
-            showReview={showReview}
-            onShowReview={() => {
-              setShowReview(true);
-              window.scrollTo({ top: 0 });
-            }}
+      {showReview ? (
+        <WeekReview clock={clock} onClose={() => setShowReview(false)} />
+      ) : (
+        <div className="relative space-y-8">
+          <Landscape
+            place="home"
+            sky={skyFor(hourIn(clock.timeZone, new Date(clock.now)))}
           />
-        </Suspense>
-      </div>
+          <HomeHeaderBar
+            header={header}
+            clock={clock}
+            badge={
+              <Suspense fallback={null}>
+                <StreamedRitualBadge rowsPromise={rowsPromise} clock={clock} />
+              </Suspense>
+            }
+          />
+
+          <ContextualTip
+            id="home"
+            title="You're all set"
+            description={`Quick Capture takes anything, typed, spoken or shared from another app. Your Evening review opens at ${header.eveningReview}. And there are no streaks here: miss a day and nothing breaks.`}
+          />
+
+          <Suspense fallback={<HomeSkeleton />}>
+            <StreamedDashboard
+              rowsPromise={rowsPromise}
+              clock={clock}
+              onShowReview={() => {
+                setShowReview(true);
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
     </DisplayClockProvider>
   );
 }
@@ -233,26 +235,15 @@ function useStreamedRows(rowsPromise: Promise<DashboardRows | null>) {
     : (use(rowsPromise) ?? undefined);
 }
 
-function useDashboardRows(serverRows: DashboardRows | undefined) {
-  const userId = useUserId();
-  return useQuery({
-    queryKey: ["dashboard"],
-    queryFn: () => fetchDashboardRows(createClient(), userId),
-    initialData: serverRows,
-  });
-}
-
 // The two Streamed* wrappers only resolve the rows and render a child with
 // plain data, so no hook sits after a suspending use() (see DoView).
 function StreamedDashboard({
   rowsPromise,
   clock,
-  showReview,
   onShowReview,
 }: {
   rowsPromise: Promise<DashboardRows | null>;
   clock: ListClock;
-  showReview: boolean;
   onShowReview: () => void;
 }) {
   const serverRows = useStreamedRows(rowsPromise);
@@ -260,7 +251,6 @@ function StreamedDashboard({
     <HomeDashboard
       serverRows={serverRows}
       clock={clock}
-      showReview={showReview}
       onShowReview={onShowReview}
     />
   );
@@ -298,14 +288,10 @@ function HomeRitualBadge({
 function HomeHeaderBar({
   header,
   clock,
-  showReview,
-  onCloseReview,
   badge,
 }: {
   header: HomeHeader;
   clock: ListClock;
-  showReview: boolean;
-  onCloseReview: () => void;
   badge: React.ReactNode;
 }) {
   const displayName = useAppStore((s) => s.userSettings?.display_name);
@@ -330,11 +316,6 @@ function HomeHeaderBar({
       <div className="flex min-h-11 max-w-[17rem] items-center md:max-w-none">
         {badge}
       </div>
-      {showReview && (
-        <Button variant="secondary" onClick={onCloseReview} className="mt-auto">
-          Back to Home
-        </Button>
-      )}
     </header>
   );
 }
@@ -360,16 +341,6 @@ function HomeSkeleton() {
   );
 }
 
-const DAYS = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
-
 /** How much of a day's circle is painted: a full circle at four or more. */
 const inkFor = (effort: number) =>
   effort <= 0 ? 0 : Math.min(372, 72 + effort * 75);
@@ -390,7 +361,7 @@ function WeekRings({ effort, today }: { effort: number[]; today: number }) {
       <ol className="flex max-w-md justify-between">
         {effort.map((held, i) => (
           <li
-            key={DAYS[i]}
+            key={DAY_NAMES[i]}
             aria-current={i === today ? "date" : undefined}
             className="flex flex-col items-center gap-1.5"
           >
@@ -419,10 +390,10 @@ function WeekRings({ effort, today }: { effort: number[]; today: number }) {
               )}
             </span>
             <span aria-hidden="true" className="text-meta text-[var(--text-3)]">
-              {DAYS[i][0]}
+              {DAY_NAMES[i][0]}
             </span>
             <span className="sr-only">
-              {DAYS[i]}: {held === 0 ? "nothing logged" : `${held} done`}
+              {DAY_NAMES[i]}: {held === 0 ? "nothing logged" : `${held} done`}
             </span>
           </li>
         ))}
@@ -436,15 +407,12 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 function HomeDashboard({
   serverRows,
   clock,
-  showReview,
   onShowReview,
 }: {
   serverRows: DashboardRows | undefined;
   clock: ListClock;
-  showReview: boolean;
   onShowReview: () => void;
 }) {
-  const userId = useUserId();
   const supabase = useMemo(() => createClient(), []);
   const queryClient = useQueryClient();
   const { userSettings, setActiveTimer } = useAppStore(
@@ -456,10 +424,6 @@ function HomeDashboard({
 
   const [taskToEdit, setTaskToEdit] = useState<TaskItem | null>(null);
   const [isTaskPanelOpen, setIsTaskPanelOpen] = useState(false);
-  // FEAT-01 (Aug 17, 2026): optional weekly reflection, persisted
-  // per week into a pinned "Weekly Note" thread — same storage
-  // pattern as RitualOverlay's daily note.
-  const [weeklyReflection, setWeeklyReflection] = useState("");
   const [completing, setCompleting] = useState<string | null>(null);
   const haptics = useHaptics();
 
@@ -483,10 +447,6 @@ function HomeDashboard({
     activeTasksCount = 0,
     doneTasks = [],
     pomodorosThisWeek = 0,
-    doneTasksLastWeek = [],
-    focusMinutesThisWeek = 0,
-    focusMinutesLastWeek = 0,
-    dayCounts = [],
     dayEffort = [],
     todayIndex = -1,
     plannedDays = 0,
@@ -541,88 +501,6 @@ function HomeDashboard({
       haptics.error();
       toast.error("Failed to complete task");
     }
-  };
-
-  // FEAT-01: persist the week's reflection into a pinned thread,
-  // matching RitualOverlay's daily-note pattern (threads entries array).
-  const saveWeeklyReflection = async () => {
-    const text = weeklyReflection.trim();
-    if (!text) return;
-    // Monday-start week label, e.g. "Aug 10 – Aug 16" (existing notes are
-    // found by this exact title).
-    const { mon, sun } = weekEnds();
-    const label = `${formatShortDate(mon, "UTC")} – ${formatShortDate(sun, "UTC")}`;
-    const title = `Weekly Note: ${label}`;
-    const { data: existing, error: selError } = await supabase
-      .from("threads")
-      .select("id, entries")
-      .eq("title", title)
-      .eq("user_id", userId)
-      .eq("status", "active")
-      .limit(1);
-    /* @todo: Untyped usage justified per TOOL-01 */
-
-    if (selError) {
-      toast.error("Failed to save reflection");
-      return;
-    }
-    const entry: { text: string; created_at: string } = {
-      text,
-      created_at: new Date().toISOString(),
-    };
-    /* @todo: Untyped usage justified per TOOL-01 */
-
-    let threadId: string | null = null;
-    if (existing && existing.length > 0) {
-      threadId = existing[0].id;
-      const prev: { text: string; created_at: string }[] =
-        (existing[0].entries as { text: string; created_at: string }[]) || [];
-      if (prev.some((e) => e.text === text)) {
-        toast.info("Reflection already saved for this week");
-        setWeeklyReflection("");
-        return;
-      }
-      try {
-        // Appended on the server, not rebuilt from this copy of the list.
-        await appendThreadEntry(supabase, threadId, entry);
-      } catch {
-        toast.error("Failed to save reflection");
-        return;
-      }
-    } else {
-      const { data, error } = await supabase
-        .from("threads")
-        .insert({
-          user_id: userId,
-          title,
-          color_accent: "#e3875f",
-          is_pinned: true,
-          entries: [entry],
-        })
-        .select("id")
-        .single();
-      if (error || !data) {
-        toast.error("Failed to save reflection");
-        return;
-      }
-      threadId = data.id;
-    }
-    toast.success("Weekly reflection saved");
-    setWeeklyReflection("");
-    queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-  };
-
-  // FEAT-01: this week's Monday and Sunday in the clock's timezone, for the
-  // reflection's week label. Calendar dates at UTC noon, formatted in UTC,
-  // so they read as those dates on the server and in any browser.
-  const weekEnds = () => {
-    const today = dateKeyIn(new Date(clock.now), clock.timeZone);
-    const monday = addDaysKey(
-      today,
-      -weekdayIndexIn(new Date(clock.now), clock.timeZone),
-    );
-    const day = (key: string) => new Date(`${key}T12:00:00Z`);
-    return { mon: day(monday), sun: day(addDaysKey(monday, 6)) };
   };
 
   const refreshData = () =>
@@ -787,168 +665,6 @@ function HomeDashboard({
           <Button onClick={() => void refetch()} disabled={isFetching}>
             {isFetching ? "Trying…" : "Try again"}
           </Button>
-        </div>
-      ) : showReview ? (
-        <div className="space-y-6">
-          <GlassCard className="flex items-center gap-3 p-4">
-            <UiIcon
-              className="h-4 w-4 text-[var(--accent)]"
-              icon={CalendarDays}
-            />
-            <div className="text-sm font-medium text-[var(--color-text-1)]">
-              {(() => {
-                const { mon, sun } = weekEnds();
-                return `${formatShortDate(mon, "UTC")} – ${formatShortDateWithYear(sun, "UTC")}`;
-              })()}
-              <span className="ml-2 font-normal text-[var(--color-text-3)]">
-                Week in Review
-              </span>
-            </div>
-          </GlassCard>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {/* FEAT-01: this vs last week, neutral tone — a dip is
-                  information, never a rebuke. */}
-            <GlassCard className="p-5">
-              <div className="text-xs tracking-wider text-[var(--color-text-3)] uppercase">
-                Tasks Completed
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-3xl font-light text-[var(--color-text-1)]">
-                  {doneTasks.length}
-                </span>
-                <span className="text-xs text-[var(--color-text-3)]">
-                  {doneTasks.length > doneTasksLastWeek.length
-                    ? `${doneTasks.length - doneTasksLastWeek.length} more than last week`
-                    : doneTasks.length < doneTasksLastWeek.length
-                      ? `${doneTasksLastWeek.length - doneTasks.length} fewer than last week`
-                      : "same as last week"}
-                </span>
-              </div>
-            </GlassCard>
-            <GlassCard className="p-5">
-              <div className="text-xs tracking-wider text-[var(--color-text-3)] uppercase">
-                Focus Time
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-3xl font-light text-[var(--color-text-1)]">
-                  {Math.floor(focusMinutesThisWeek / 60)}h{" "}
-                  {focusMinutesThisWeek % 60}m
-                </span>
-                <span className="text-xs text-[var(--color-text-3)]">
-                  {focusMinutesThisWeek > focusMinutesLastWeek
-                    ? `${focusMinutesThisWeek - focusMinutesLastWeek} min more than last week`
-                    : focusMinutesThisWeek < focusMinutesLastWeek
-                      ? `${focusMinutesLastWeek - focusMinutesThisWeek} min fewer than last week`
-                      : "same as last week"}
-                </span>
-              </div>
-            </GlassCard>
-          </div>
-          <GlassCard className="p-5">
-            <div className="mb-3 text-xs tracking-wider text-[var(--color-text-3)] uppercase">
-              When you got things done
-            </div>
-            <div className="flex items-end gap-1.5">
-              {dayCounts.map((count, i) => {
-                const labels = [
-                  "Mon",
-                  "Tue",
-                  "Wed",
-                  "Thu",
-                  "Fri",
-                  "Sat",
-                  "Sun",
-                ];
-                const max = Math.max(1, ...dayCounts);
-                const h = Math.max(4, Math.round((count / max) * 56));
-                return (
-                  <div
-                    key={labels[i]}
-                    className="flex flex-1 flex-col items-center gap-1.5"
-                  >
-                    <div
-                      className="w-full rounded-sm bg-[var(--accent)]/25"
-                      style={{ height: count > 0 ? h : 4 }}
-                    />
-                    <span className="text-caption text-[var(--text-3)]">
-                      {labels[i]}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            {doneTasks.length === 0 && (
-              <p className="mt-3 text-xs text-[var(--color-text-3)]">
-                No completions this week yet — data appears here as tasks are
-                finished.
-              </p>
-            )}
-          </GlassCard>
-          <GlassCard className="p-5">
-            <div className="mb-3 text-xs tracking-wider text-[var(--color-text-3)] uppercase">
-              Reflection{" "}
-              <span className="font-normal tracking-normal normal-case">
-                (optional — write if you want to)
-              </span>
-            </div>
-            <textarea
-              value={weeklyReflection}
-              onChange={(e) => setWeeklyReflection(e.target.value)}
-              placeholder="What went well this week? What would you like to change?"
-              rows={3}
-              className="w-full resize-none rounded-lg border border-[var(--color-border)] bg-transparent px-3 py-2 text-sm text-[var(--color-text-1)] placeholder:text-[var(--color-text-3)] focus:border-[var(--accent)]/50 focus:outline-none"
-            />
-            <div className="mt-3 flex justify-end">
-              <button
-                onClick={saveWeeklyReflection}
-                disabled={!weeklyReflection.trim()}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
-                  weeklyReflection.trim()
-                    ? "bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)]/25"
-                    : "cursor-not-allowed text-[var(--color-text-3)]/50",
-                )}
-              >
-                <UiIcon className="h-3.5 w-3.5" icon={Save} /> Save reflection
-              </button>
-            </div>
-          </GlassCard>
-          <h2 className="mb-4 text-xl font-semibold text-[var(--color-text-1)]">
-            Completed This Week
-          </h2>
-          {doneTasks.length === 0 ? (
-            <GlassCard className="border-dashed p-8 text-center text-[var(--color-text-3)]">
-              No tasks completed in the last 7 days.
-            </GlassCard>
-          ) : (
-            /* @todo: Untyped usage justified per TOOL-01 */
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            doneTasks.map((task: any) => (
-              <GlassCard
-                key={task.id}
-                className="flex items-center justify-between p-4 opacity-80"
-              >
-                <div>
-                  <h4 className="text-card-title text-[var(--text-1)] line-through">
-                    {task.title}
-                  </h4>
-                  <p className="mt-0.5 text-xs text-[var(--color-text-3)]">
-                    Completed{" "}
-                    {task.completed_at
-                      ? formatShortDate(
-                          new Date(task.completed_at),
-                          clock.timeZone,
-                        )
-                      : ""}
-                  </p>
-                </div>
-                <UiIcon
-                  className="h-5 w-5 text-[var(--color-do)]"
-                  icon={CheckCircle2}
-                />
-              </GlassCard>
-            ))
-          )}
         </div>
       ) : (
         <div className="grid gap-x-16 gap-y-12 md:grid-cols-2 md:grid-rows-[auto_1fr] lg:gap-x-24">
@@ -1136,6 +852,9 @@ function HomeDashboard({
               <Button
                 variant="ghost"
                 onClick={onShowReview}
+                onMouseEnter={() => WeekReview.preload()}
+                onFocus={() => WeekReview.preload()}
+                onTouchStart={() => WeekReview.preload()}
                 className="-mr-3 rounded-full px-3 text-[length:var(--text-ui)]"
               >
                 Week in Review
