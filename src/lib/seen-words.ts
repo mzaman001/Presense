@@ -4,7 +4,7 @@ import { dateKeyIn } from "@/lib/zoned-date";
 const DAY = 86_400_000;
 
 /** Whole calendar days between a moment and now, in the clock's zone. */
-function daysSince(iso: string, clock: Required<Clock>): number {
+export function daysSince(iso: string, clock: Required<Clock>): number {
   const day = (d: Date) => Date.parse(dateKeyIn(d, clock.timeZone));
   return Math.max(
     0,

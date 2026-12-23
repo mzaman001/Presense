@@ -1,0 +1,93 @@
+/* Sign-in's hills (ui/daybreak.css) with fog over them. */
+@layer components {
+  .offline {
+    /* High enough that the hills stand behind the words, in the mist. */
+    --ground: clamp(180px, 42dvh, 345px + 7dvh);
+    --mist: 82%;
+    justify-content: flex-start;
+    padding: 46dvh 24px 32px;
+  }
+  /* Off to one side, well above the words. */
+  .offline .daybreak-sun {
+    --sun-d: clamp(60px, 11dvh, 104px);
+    left: 70%;
+    transform: translateY(22dvh);
+  }
+  .offline h1 {
+    font-family: var(--font-heading);
+    font-size: clamp(2.375rem, 1.6rem + 3vw, 3.5rem);
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+  }
+  .offline p {
+    max-width: 23rem;
+    margin-top: 12px;
+    color: var(--text-1);
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
+  .offline-fog {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+  }
+  .offline-veil {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      transparent 20%,
+      color-mix(in srgb, var(--sky-mid) var(--mist), transparent) 60%,
+      var(--bg-base) 92%
+    );
+  }
+  /* Dark hills are close to the night's own colour: thinner mist, and paler
+     hills, or they are lost in it. */
+  :root:not([data-mode="light"]) .offline {
+    --mist: 42%;
+  }
+  :root:not([data-mode="light"]) .offline .daybreak-land {
+    --sky-haze: #a06a72;
+    --sky-ink: #2a1a2c;
+  }
+  :root:not([data-mode="light"]) .offline-bank {
+    opacity: 0.5;
+  }
+  /* Two banks of fog drift past each other. Each is one soft picture that
+     only moves, so nothing is drawn again. */
+  .offline-bank {
+    position: absolute;
+    top: 44%;
+    left: -30%;
+    width: 160%;
+    height: 34%;
+    background:
+      radial-gradient(closest-side, var(--sky-haze), transparent),
+      radial-gradient(closest-side, var(--sky-haze), transparent) 60% 40% / 60%
+        70% no-repeat;
+    opacity: 0.75;
+    animation: offline-drift 26s ease-in-out infinite alternate;
+  }
+  .offline-bank + .offline-bank {
+    top: 60%;
+    animation-duration: 34s;
+    animation-direction: alternate-reverse;
+  }
+  @keyframes offline-drift {
+    from {
+      transform: translateX(-9%);
+    }
+    to {
+      transform: translateX(9%);
+    }
+  }
+  /* A phone on its side: no hills or sun, so the words move up. */
+  @media (max-height: 480px) {
+    .offline {
+      padding-top: 18dvh;
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fetchTrash, formatDeletedDate } from "@/lib/trash";
+import { deletedWords, fetchTrash } from "@/lib/trash";
 
 type Rows = Record<string, unknown>[];
 
@@ -37,7 +37,7 @@ describe("fetchTrash", () => {
 
     expect(entries.map((e) => [e.id, e.label, e.typeLabel])).toEqual([
       ["t1", "Thread", "Thread"],
-      ["l1", "Keys", "Location"],
+      ["l1", "Keys", "Item"],
       ["i1", "Task", "Task"],
     ]);
   });
@@ -58,21 +58,27 @@ describe("fetchTrash", () => {
   });
 });
 
-describe("formatDeletedDate", () => {
-  it("formats in the user's zone, independent of the runtime's", () => {
-    // 20:00 UTC on the 22nd is already the 23rd in India.
-    expect(formatDeletedDate("2026-09-22T20:00:00Z", "Asia/Kolkata")).toBe(
-      "Sep 23, 2026",
-    );
-    expect(formatDeletedDate("2026-09-22T20:00:00Z", "UTC")).toBe(
-      "Sep 22, 2026",
-    );
+describe("deletedWords", () => {
+  const clock = {
+    now: Date.parse("2026-12-23T12:00:00Z"),
+    timeZone: "Asia/Kolkata",
+  };
+
+  it("counts days in the user's zone, not the runtime's", () => {
+    // 20:00 UTC on the 21st is already the 22nd in India.
+    expect(deletedWords("2026-12-21T20:00:00Z", clock)).toBe("yesterday");
+    expect(
+      deletedWords("2026-12-21T20:00:00Z", { ...clock, timeZone: "UTC" }),
+    ).toBe("Dec 21");
+    expect(deletedWords("2026-12-23T02:00:00Z", clock)).toBe("today");
   });
 
-  it("falls back to UTC for an unknown zone and handles missing dates", () => {
-    expect(formatDeletedDate("2026-09-22T20:00:00Z", "Not/AZone")).toBe(
-      "Sep 22, 2026",
-    );
-    expect(formatDeletedDate(null, "UTC")).toBe("Unknown");
+  it("names the year once it's another one", () => {
+    expect(
+      deletedWords("2026-12-14T08:00:00Z", {
+        ...clock,
+        now: Date.parse("2027-01-05T12:00:00Z"),
+      }),
+    ).toBe("Dec 14, 2026");
   });
 });
