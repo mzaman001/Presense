@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -27,5 +27,16 @@ describe("RitualOverlayDynamic", () => {
     render(<RitualOverlayDynamic />);
     act(() => useAppStore.setState({ activeRitual: "morning" }));
     expect(await screen.findByTestId("ritual")).toBeInTheDocument();
+  });
+
+  it("stays for its fade when the ritual closes, then unmounts", async () => {
+    render(<RitualOverlayDynamic />);
+    act(() => useAppStore.setState({ activeRitual: "morning" }));
+    await screen.findByTestId("ritual");
+    act(() => useAppStore.setState({ activeRitual: null }));
+    expect(screen.getByTestId("ritual")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByTestId("ritual")).not.toBeInTheDocument(),
+    );
   });
 });

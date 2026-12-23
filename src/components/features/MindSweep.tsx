@@ -2,7 +2,7 @@
 
 import React, { useId, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Mic, CornerDownLeft } from "lucide-react";
+import { Check, CornerDownLeft, Mic, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { useUserId } from "@/components/providers/SessionProvider";
 import { useAppStore } from "@/store/useAppStore";
@@ -115,12 +115,17 @@ export function MindSweepPrompt({
       {hint && (
         <p
           id={`${inputId}-hint`}
-          className="text-[length:var(--text-ui)] text-[var(--text-3)]"
+          className="text-[length:var(--text-ui)] text-[var(--text-2)]"
         >
           {hint}
         </p>
       )}
-      <div className="flex items-center gap-1.5 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--surface-card)] py-1 pr-1 pl-3.5 focus-within:ring-2 focus-within:ring-[var(--border-focus)]">
+      <div className="flex min-h-[54px] items-center gap-1 rounded-[15px] border border-[color-mix(in_srgb,var(--text-1)_20%,transparent)] bg-[var(--surface-card)] pr-1 pl-3.5 transition-colors focus-within:border-[var(--accent)]">
+        <Pencil
+          aria-hidden="true"
+          className="mr-1.5 size-[18px] shrink-0 text-[var(--text-2)]"
+          strokeWidth={1.75}
+        />
         <input
           ref={inputRef}
           id={inputId}
@@ -136,7 +141,7 @@ export function MindSweepPrompt({
           }}
           placeholder={placeholder ?? "Type it and press Enter"}
           autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent py-1.5 text-[length:var(--text-body)] text-[var(--text-1)] outline-none placeholder:text-[var(--text-decorative)]"
+          className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-[var(--text-1)] outline-none placeholder:text-[var(--text-2)]"
         />
         {speech.supported && (
           <button
@@ -149,7 +154,7 @@ export function MindSweepPrompt({
             aria-label={speech.listening ? "Stop listening" : "Speak"}
             aria-pressed={speech.listening}
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-full transition-colors",
+              "flex size-11 shrink-0 items-center justify-center rounded-full transition-colors",
               speech.listening
                 ? "bg-[var(--accent)] text-[var(--text-on-accent)]"
                 : "text-[var(--text-3)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)]",
@@ -163,25 +168,32 @@ export function MindSweepPrompt({
           onClick={() => void submit()}
           disabled={!value.trim()}
           aria-label="Add"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)] disabled:opacity-40"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full text-[var(--text-3)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-1)] disabled:opacity-40"
         >
           <CornerDownLeft aria-hidden="true" className="size-4" />
         </button>
       </div>
       {captured.length > 0 && (
-        <ul aria-label={`Added from "${prompt}"`} className="space-y-1 px-1">
+        <ul
+          aria-label={`Added from "${prompt}"`}
+          className="overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4"
+        >
           {captured.map((c) => (
             <li
               key={c.key}
-              className="flex items-center gap-2 text-[length:var(--text-ui)] text-[var(--text-2)]"
+              className="flex min-h-[52px] animate-[ritual-words_320ms_var(--ease-out)_backwards] items-center gap-3 border-b border-[var(--border-subtle)] last:border-b-0"
             >
-              <Check
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-[var(--status-done)]"
-                strokeWidth={2.25}
-              />
-              <span className="min-w-0 truncate">{c.title}</span>
-              <span className="shrink-0 text-[var(--text-3)]">→ {c.where}</span>
+              <span className="min-w-0 flex-1 truncate font-semibold">
+                {c.title}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--ok)_13%,var(--surface-card))] px-2.5 py-1 text-[length:var(--text-ui)] font-medium text-[var(--ok)]">
+                <Check
+                  aria-hidden="true"
+                  className="size-3.5"
+                  strokeWidth={2.25}
+                />
+                <span>→ {c.where}</span>
+              </span>
             </li>
           ))}
         </ul>
