@@ -1,5 +1,13 @@
 import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { toast } from "sonner";
 import {
   act,
@@ -10,6 +18,7 @@ import {
 } from "@/lib/__tests__/test-utils";
 import { CaptureModal } from "@/components/features/CaptureModal";
 import { ToastProvider } from "@/components/ui/ToastProvider";
+import { routeCapture } from "@/lib/capture-router";
 import { useAppStore } from "@/store/useAppStore";
 
 vi.mock("@/lib/supabase", () => ({
@@ -50,6 +59,11 @@ async function capture(text: string) {
 // On a phone the toast sits over the lower half of the capture panel, where
 // the date is, so capturing twice in a row hid the second one's date.
 describe("the 'Saved to' toast and the next capture", () => {
+  // The first capture loads the date parser, which can take longer than
+  // waitFor's second when the whole suite is running.
+  beforeAll(async () => {
+    await routeCapture("Buy milk", {});
+  });
   beforeEach(() => {
     localStorage.clear();
     window.matchMedia = vi.fn(() => ({
