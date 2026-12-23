@@ -203,6 +203,45 @@ describe("Evening", () => {
   });
 });
 
+describe("Closing the day", () => {
+  it("saves first, then says good night until it's dismissed", async () => {
+    db.rows = { items: [{ id: "t1", title: "Send invoice" }] };
+    useAppStore.setState({ activeRitual: "evening" });
+    render(<RitualOverlay isOpen={true} type="evening" />);
+    await screen.findByText("Send invoice");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close the day" }));
+    expect(
+      await screen.findByRole("heading", { name: "Rest well." }),
+    ).toBeInTheDocument();
+    expect(
+      useAppStore.getState().userSettings?.last_evening_ritual_date,
+    ).toBeTruthy();
+    expect(useAppStore.getState().activeRitual).toBe("evening");
+
+    const goodNight = screen.getByRole("button", { name: "Good night" });
+    await waitFor(() => expect(goodNight).toHaveFocus());
+    fireEvent.click(goodNight);
+    expect(useAppStore.getState().activeRitual).toBeNull();
+  });
+});
+
+describe("Escape", () => {
+  it("closes from the empty first field, but not over something typed", async () => {
+    useAppStore.setState({ activeRitual: "morning" });
+    render(<RitualOverlay isOpen={true} type="morning" />);
+    const input = await screen.findByRole("textbox", {
+      name: "What's on your mind?",
+    });
+    fireEvent.change(input, { target: { value: "Half a thought" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(useAppStore.getState().activeRitual).toBe("morning");
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(useAppStore.getState().activeRitual).toBeNull();
+  });
+});
+
 describe("Morning: a realistic day", () => {
   const todayAt = (h: number) => {
     const d = new Date();

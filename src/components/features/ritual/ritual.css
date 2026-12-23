@@ -1,0 +1,682 @@
+/* Loaded with the ritual itself: globals.css holds up every page's first
+   paint, and no page needs any of this until a ritual opens. */
+@layer components {
+  .ritual {
+    /* @theme's --color-text-1 is worked out on :root, so .sunset can't
+       change it from here; headings read it. */
+    --color-text-1: var(--text-1);
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    overflow: hidden;
+    background: var(--bg-base);
+    color: var(--text-1);
+    animation: ritual-in 260ms var(--ease-out) backwards;
+  }
+  .ritual[data-leaving] {
+    opacity: 0;
+    transition: opacity 240ms var(--ease-out);
+  }
+  @keyframes ritual-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* === THE SKY === */
+  .ritual-scene {
+    --sky-top: #2a2540;
+    --sky-mid: #5d3d5c;
+    --sky-low: #c9806a;
+    --sky-haze: #7a4a62;
+    --sky-ink: #120c17;
+    --sky-sun: #ffb07c;
+    --sun-d: clamp(64px, 14dvh, 130px);
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+    background: linear-gradient(
+      var(--sky-top),
+      var(--sky-mid) 55%,
+      var(--sky-low) 96%
+    );
+  }
+  :root[data-mode="light"] .ritual-scene[data-scene="morning"] {
+    --sky-top: #d9d3e2;
+    --sky-mid: #f1dfd8;
+    --sky-low: #fbd6b9;
+    --sky-haze: #f3d2c0;
+    --sky-ink: #3a2830;
+    --sky-sun: #d4603a;
+  }
+  .ritual-scene[data-scene="evening"] {
+    --sky-top: #231c36;
+    --sky-mid: #6b3a4e;
+    --sky-low: #d9774f;
+    --sky-haze: #8a4457;
+  }
+  .ritual-scene[data-scene="night"] {
+    --sky-top: #0b0e1c;
+    --sky-mid: #171b31;
+    --sky-low: #34304f;
+    --sky-haze: #2f3155;
+    --sky-ink: #07070d;
+    --sky-sun: #f4e8d2;
+    animation: ritual-in 1600ms var(--ease-in-out) backwards;
+  }
+  .ritual-scene .land-stars {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 240px;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    opacity: 0.5;
+  }
+
+  /* The sun's place is a transform alone. --sun 0 leaves its lower half
+     behind the valley; 1 stands it just clear of the tallest sheet. */
+  .ritual-sun {
+    --down: calc(100dvh - 376px - var(--sun-d) / 2);
+    --up: calc(36dvh - 14px - var(--sun-d));
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: var(--sun-d);
+    height: var(--sun-d);
+    margin-left: calc(var(--sun-d) / -2);
+    transform: translateY(
+      calc(var(--down) + (var(--up) - var(--down)) * var(--sun))
+    );
+    transition: transform 1600ms var(--ease-in-out);
+  }
+  .ritual-sun > div {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--sky-sun);
+    animation: ritual-sunrise 1400ms var(--ease-out) backwards;
+  }
+  @keyframes ritual-sunrise {
+    from {
+      transform: translateY(90px);
+    }
+  }
+  /* At night it's the moon: small, and off to one side. */
+  .ritual-scene[data-scene="night"] .ritual-sun {
+    --sun-d: 44px;
+    top: 96px;
+    left: 82%;
+    transform: none;
+  }
+  .ritual-scene[data-scene="night"] :is(.ritual-sun > div, .ritual-ridge) {
+    animation: none;
+  }
+
+  .ritual-hills {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    height: 440px;
+    transform: translateX(-50%);
+  }
+  .ritual-hills[data-size="wide"] {
+    display: none;
+  }
+  .ritual-ridge {
+    position: absolute;
+    inset: 0;
+    animation: ritual-rise 1100ms var(--ease-out) backwards;
+  }
+  .ritual-ridge[data-depth="1"] {
+    animation-delay: 50ms;
+  }
+  .ritual-ridge[data-depth="2"] {
+    animation-delay: 100ms;
+  }
+  @keyframes ritual-rise {
+    from {
+      transform: translateY(46px);
+    }
+  }
+  .ritual-ridge svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .ritual-ridge {
+    --ridge: 14%;
+  }
+  .ritual-ridge[data-depth="1"] {
+    --ridge: 36%;
+  }
+  .ritual-ridge[data-depth="2"] {
+    --ridge: 62%;
+  }
+  .ritual-ridge-top {
+    stop-color: color-mix(
+      in srgb,
+      var(--sky-ink) var(--ridge),
+      var(--sky-haze)
+    );
+  }
+  .ritual-ridge-foot {
+    stop-color: color-mix(
+      in srgb,
+      var(--sky-ink) calc(var(--ridge) + 14%),
+      var(--sky-haze)
+    );
+  }
+
+  /* === THE WORDS ON IT === */
+  .ritual-close {
+    position: absolute;
+    z-index: 2;
+    top: calc(env(safe-area-inset-top, 0px) + 14px);
+    right: 14px;
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-1) 7%, transparent);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  .ritual-close:active {
+    transform: scale(0.95);
+  }
+  .ritual-head {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: calc(env(safe-area-inset-top, 0px) + clamp(22px, 8dvh, 74px)) 60px
+      0;
+    text-align: center;
+  }
+  .ritual-head[data-closed] {
+    height: 100%;
+    justify-content: center;
+    padding-block: 0 9dvh;
+  }
+  .ritual-kind {
+    margin-bottom: 10px;
+    font-size: var(--text-body);
+    color: var(--text-2);
+  }
+  .ritual-dots {
+    display: flex;
+    gap: 9px;
+    padding-block: 5px;
+  }
+  .ritual-dots i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--text-1);
+    transition: background-color 400ms var(--ease-out);
+  }
+  .ritual-dots i[data-on] {
+    background: var(--text-1);
+  }
+  .ritual-head h2 {
+    font-family: var(--font-heading);
+    font-size: clamp(1.75rem, 9.6vw, 2.375rem);
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    outline: none;
+    animation: ritual-words 420ms var(--ease-out) backwards;
+  }
+  @keyframes ritual-words {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  .ritual-enso {
+    --enso-dur: 1200ms;
+    /* Once the sun has gone down past it. */
+    --enso-delay: 800ms;
+    width: clamp(84px, 21dvh, 170px);
+    height: clamp(84px, 21dvh, 170px);
+    margin-bottom: 30px;
+    color: var(--text-1);
+  }
+  .ritual-enso .enso-dot {
+    fill: #f4e8d2;
+  }
+  .ritual-closing {
+    max-width: 38ch;
+    margin-top: 10px;
+    color: var(--text-1);
+    animation: ritual-words 420ms var(--ease-out) 120ms backwards;
+  }
+  .ritual-good-night {
+    min-width: 132px;
+    margin-top: 28px;
+  }
+
+  /* === THE SHEET === */
+  .ritual-sheet {
+    position: absolute;
+    right: 0;
+    /* Above the on-screen keyboard. */
+    bottom: var(--keyboard, 0px);
+    left: 0;
+    display: flex;
+    max-height: min(64dvh, 100dvh - var(--keyboard, 0px) - 12px);
+    flex-direction: column;
+    border-radius: 30px 30px 0 0;
+    background: var(--bg-base);
+    animation: ritual-sheet 600ms var(--ease-out) backwards;
+    transition:
+      transform 700ms var(--ease-in-out),
+      visibility 0s 700ms;
+  }
+  @keyframes ritual-sheet {
+    from {
+      transform: translateY(80px);
+      opacity: 0;
+    }
+  }
+  .ritual-sheet[data-gone] {
+    visibility: hidden;
+    transform: translateY(105%);
+  }
+  .ritual-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px 22px 8px;
+  }
+  .ritual-step {
+    animation: ritual-in 320ms var(--ease-out) backwards;
+  }
+  .ritual-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding-block: 36px;
+    color: var(--text-2);
+  }
+  .ritual-guide {
+    margin-bottom: 14px;
+    color: var(--text-2);
+  }
+  .ritual-note {
+    margin-top: 10px;
+    font-size: var(--text-ui);
+    color: var(--text-2);
+  }
+  .ritual-note:empty {
+    display: none;
+  }
+  .ritual-foot {
+    display: flex;
+    gap: 6px;
+    padding: 12px 22px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  }
+  .ritual-foot > :last-child {
+    height: 50px;
+    flex: 1;
+  }
+  .ritual-foot > :first-child {
+    height: 50px;
+  }
+
+  .ritual-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-family: var(--font-heading);
+    font-size: 1.25rem;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--text-1);
+  }
+  .ritual-heading > span {
+    font-family: var(--font-sans);
+    font-size: var(--text-ui);
+    font-weight: 400;
+    color: var(--text-2);
+  }
+  .ritual-groups > * + * {
+    margin-top: 28px;
+  }
+  .ritual-card {
+    margin-bottom: 10px;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    background: var(--surface-card);
+  }
+  .ritual-name {
+    overflow-wrap: anywhere;
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .ritual-card .ritual-note {
+    margin-top: 2px;
+  }
+  .ritual-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  @media (max-width: 767px) {
+    .ritual-chips > .chip {
+      flex: 1 0 auto;
+      padding-inline: 11px;
+    }
+    /* Three choices on one line, even at 360px. */
+    .ritual-chips > .chip > svg {
+      display: none;
+    }
+  }
+  .ritual-date {
+    height: 44px;
+    padding-inline: 14px;
+    border: 1px solid var(--accent);
+    border-radius: 22px;
+    background: var(--surface-card);
+    color: var(--text-1);
+  }
+  .ritual-empty {
+    padding-block: 14px 18px;
+    text-align: center;
+  }
+  .ritual-empty h3 {
+    font-family: var(--font-heading);
+    font-size: 1.375rem;
+    font-weight: 500;
+  }
+  .ritual-empty p {
+    max-width: 34ch;
+    margin: 6px auto 0;
+    color: var(--text-2);
+  }
+
+  /* The day's time: planned against what there is. */
+  .ritual-load-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--text-2);
+  }
+  .ritual-load-total b {
+    font-family: var(--font-heading);
+    font-size: 1.625rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--text-1);
+  }
+  .ritual-load-bar {
+    height: 10px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--text-1) 8%, transparent);
+  }
+  .ritual-load-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 5px;
+    background: var(--ritual-sun);
+    transform-origin: 0 50%;
+    transition: transform 420ms var(--ease-out);
+  }
+  .ritual {
+    --ritual-sun: #ffb07c;
+  }
+  :root[data-mode="light"] .ritual:not(.sunset) {
+    --ritual-sun: #d4603a;
+  }
+  .ritual-load[data-over] .ritual-load-bar i {
+    background: var(--warn);
+  }
+  .ritual-time {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .ritual-time > div {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ritual-time output {
+    min-width: 58px;
+    text-align: center;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+  .ritual-round {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-1) 6%, transparent);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+  .ritual-round:active {
+    transform: scale(0.94);
+  }
+  .ritual-round:disabled {
+    opacity: 0.4;
+  }
+  .ritual-round-quiet {
+    background: transparent;
+    color: var(--text-2);
+  }
+
+  .ritual-plan {
+    margin-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .ritual-plan > li {
+    display: flex;
+    min-height: 60px;
+    align-items: center;
+    gap: 6px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .ritual-plan > li:last-child {
+    border-bottom: 0;
+  }
+  .ritual-plan-name {
+    display: flex;
+    min-width: 0;
+    min-height: 44px;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: 8px;
+    text-align: left;
+  }
+  .ritual-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+  }
+  .ritual-tag,
+  .ritual-first {
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--k) 11%, var(--surface-card));
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    color: var(--k);
+    text-transform: capitalize;
+  }
+  .ritual-first {
+    background: var(--accent);
+    color: var(--text-on-accent);
+  }
+  .ritual-estimate {
+    display: flex;
+    height: 44px;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    padding-inline: 10px;
+    border: 1px solid var(--border-default);
+    border-radius: 13px;
+    background: var(--surface-card);
+    color: var(--text-2);
+    font-size: var(--text-body);
+    cursor: text;
+  }
+  .ritual-estimate:focus-within,
+  .ritual-reflection:focus {
+    border-color: var(--accent);
+  }
+  .ritual-estimate input {
+    width: 3.2ch;
+    background: transparent;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--text-1);
+    outline: none;
+    appearance: textfield;
+  }
+  .ritual-estimate input::placeholder {
+    color: var(--text-2);
+  }
+  .ritual-estimate input::-webkit-inner-spin-button {
+    display: none;
+  }
+
+  /* === THE EVENING === */
+  .ritual-stats {
+    display: flex;
+    gap: 40px;
+    color: var(--text-2);
+  }
+  .ritual-stats b {
+    display: block;
+    font-family: var(--font-heading);
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 1.15;
+    color: var(--text-1);
+  }
+  .ritual-names {
+    margin-top: 10px;
+  }
+  .ritual-names li {
+    display: flex;
+    min-height: 32px;
+    align-items: center;
+    gap: 10px;
+  }
+  .ritual-names svg {
+    flex-shrink: 0;
+  }
+  .ritual-names span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ritual-names button {
+    min-height: 44px;
+    padding-inline: 26px;
+    color: var(--accent-text);
+    font-weight: var(--weight-medium);
+  }
+  .ritual-reflection {
+    display: block;
+    width: 100%;
+    resize: none;
+    padding: 13px 16px;
+    border: 1px solid var(--border-default);
+    border-radius: 15px;
+    background: var(--surface-card);
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--text-1);
+    outline: none;
+  }
+  .ritual-reflection::placeholder {
+    color: var(--text-2);
+  }
+
+  @media (hover: hover) {
+    .ritual-close:hover,
+    .ritual-round:hover {
+      background: color-mix(in srgb, var(--text-1) 12%, transparent);
+    }
+  }
+
+  @media (min-width: 768px) {
+    .ritual-scene {
+      --sun-d: clamp(60px, 12dvh, 120px);
+    }
+    .ritual-hills[data-size="phone"] {
+      display: none;
+    }
+    .ritual-hills[data-size="wide"] {
+      display: block;
+    }
+    .ritual-head h2 {
+      font-size: clamp(2.25rem, 6.6dvh, 3.375rem);
+    }
+    .ritual-sheet {
+      right: auto;
+      left: calc(50% - 300px);
+      width: 600px;
+    }
+    .ritual-body {
+      padding: 28px 36px 10px;
+    }
+    .ritual-foot {
+      padding: 14px 36px 28px;
+    }
+  }
+  /* A phone on its side: the words and the sheet need all of it. */
+  @media (max-height: 480px) {
+    .ritual-scene[data-scene]:not([data-scene="night"]) .ritual-sun,
+    .ritual-kind {
+      display: none;
+    }
+    .ritual-head {
+      padding-top: 12px;
+    }
+    .ritual-head h2 {
+      font-size: 1.5rem;
+    }
+    .ritual-sheet {
+      max-height: calc(100dvh - 62px);
+    }
+    .ritual-hills {
+      bottom: -210px;
+    }
+    .ritual-enso {
+      margin-bottom: 12px;
+    }
+  }
+}

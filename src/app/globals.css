@@ -124,7 +124,10 @@
   --color-overlay: var(--bg-overlay);
 }
 
-:root {
+/* Dark is the default. `.sunset` is the same on one part of a page, whatever
+   the mode: the evening ritual. */
+:root,
+.sunset {
   /* === NEW TOKENS === */
   --touch-target: 44px;
   --sheet-radius: 20px;

@@ -8,6 +8,7 @@
 // Mounted always, it cost every page 150-250 ms of main thread on a phone:
 // the chunk's evaluation, the closed overlay's hooks, its first
 // toLocaleDateString (ICU setup) and an ssr:false client-render bailout.
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { withPreload } from "@/lib/preloadable";
 import { useAppStore } from "@/store/useAppStore";
@@ -30,7 +31,20 @@ const RitualOverlay = withPreload(
 /** Warms the chunk from an entry point's hover or focus. */
 export const preloadRitualOverlay = () => RitualOverlay.preload();
 
+/** As long as `.ritual[data-leaving]` takes to fade (ritual.css). */
+const LEAVE_MS = 260;
+
 export function RitualOverlayDynamic() {
-  const open = useAppStore((s) => s.activeRitual !== null);
-  return open ? <RitualOverlay /> : null;
+  const active = useAppStore((s) => s.activeRitual);
+  // Kept on screen for a moment after it closes, to fade out.
+  const [shown, setShown] = useState(active);
+  if (active && active !== shown) setShown(active);
+  useEffect(() => {
+    if (active) return;
+    const timer = setTimeout(() => setShown(null), LEAVE_MS);
+    return () => clearTimeout(timer);
+  }, [active]);
+  return shown ? (
+    <RitualOverlay isOpen type={shown} leaving={active === null} />
+  ) : null;
 }
