@@ -1,5 +1,5 @@
 // The ink hills, shared by the scripts that draw a page's scene
-// (generate-do-trail.mjs, generate-inbox-wire.mjs).
+// (generate-do-trail.mjs, generate-inbox-wire.mjs and others).
 
 const STEP = 12;
 
@@ -40,3 +40,25 @@ export function ridgePath(at, { width, height, bleed }) {
   }
   return `${d}V${height}H${-bleed}Z`;
 }
+
+const round = (v) => +v.toFixed(1);
+
+const pine = (x, y, h) => {
+  const k = (v) => round(v * h);
+  return (
+    `M${round(x)} ${round(y - h)}l${k(0.15)} ${k(0.32)}h${k(-0.06)}` +
+    `l${k(0.15)} ${k(0.3)}h${k(-0.07)}l${k(0.16)} ${k(0.38)}h${k(-0.66)}` +
+    `l${k(0.16)} ${k(-0.38)}h${k(-0.07)}l${k(0.15)} ${k(-0.3)}h${k(-0.06)}z`
+  );
+};
+
+/** A row of pines standing on a ridge, from `a` to `b`, as one path. */
+export const wood = (at, a, b, count, height) =>
+  Array.from({ length: count }, (_, i) => {
+    const x = a + ((b - a) * (i + 0.5 + Math.sin(i * 7.3) * 0.3)) / count;
+    return pine(
+      x,
+      at(x) + 7,
+      height * (0.62 + 0.38 * Math.abs(Math.sin(i * 2.4 + a))),
+    );
+  }).join("");

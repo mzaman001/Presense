@@ -139,6 +139,42 @@ describe("OnboardingWizard", () => {
     ).toBeInTheDocument();
   });
 
+  it("brings the day on with each answer, and back again", async () => {
+    sessionStorage.setItem("presense_onboarding_step", "6");
+    const { container } = renderWizard();
+    const page = container.querySelector<HTMLElement>(".daybreak-page")!;
+    await waitFor(() => expect(page.dataset.sky).toBe("day"));
+    expect(page.style.getPropertyValue("--up")).toBe("5");
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuetext",
+      "Step 6 of 7",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(page.dataset.sky).toBe("morning");
+    expect(page.style.getPropertyValue("--up")).toBe("4");
+  });
+
+  it("offers the usual hours, and any other time", async () => {
+    sessionStorage.setItem("presense_onboarding_step", "4");
+    renderWizard();
+    const hours = await screen.findAllByRole("radio");
+    expect(hours).toHaveLength(4);
+    expect(hours[1]).toBeChecked();
+    fireEvent.click(hours[0]);
+    next();
+    await waitFor(() =>
+      expect(db.upserts).toEqual([{ nudge_time: "07:00:00" }]),
+    );
+    const other = await screen.findByLabelText("Or pick a time");
+    fireEvent.change(other, { target: { value: "20:15" } });
+    for (const hour of screen.getAllByRole("radio"))
+      expect(hour).not.toBeChecked();
+    next();
+    await waitFor(() =>
+      expect(db.upserts.at(-1)).toEqual({ shutdown_time: "20:15:00" }),
+    );
+  });
+
   it("can skip the first plan", async () => {
     sessionStorage.setItem("presense_onboarding_step", "7");
     renderWizard();

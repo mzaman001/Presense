@@ -91,96 +91,47 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center bg-[var(--bg-base)] p-4">
-      <div
-        className="relative w-full max-w-[400px] rounded-[var(--radius-xl)] p-6 sm:p-8"
-        style={{
-          background: "var(--surface-modal)",
-          border: "0.5px solid var(--border-strong)",
-          boxShadow: "var(--shadow-modal)",
-        }}
+    <main className="login">
+      {/* Painted in one stroke when the page opens, then the sun lands in it
+          (.enso-draw, globals.css). The words are never hidden while it
+          plays, so it doesn't delay LCP. */}
+      <Enso size={220} draw className="login-enso" />
+      <h1>Presense</h1>
+      <p className="mt-2">A quiet place for what&apos;s on your mind.</p>
+
+      <ButtonPrimitive
+        data-slot="button"
+        onClick={handleGoogle}
+        disabled={loading}
+        className={buttonVariants({
+          variant: "primary",
+          size: null,
+          className: "login-go gap-2.5 font-medium",
+        })}
       >
-        {/* The ensō is painted in one stroke when the page opens, then the
-            sun lands in it and everything rests (.enso-draw, globals.css).
-            The text is never hidden while it plays, so it doesn't delay LCP. */}
-        <div className="mb-7 flex flex-col items-center gap-3.5 text-[var(--text-1)]">
-          <Enso
-            size={96}
-            draw
-            dotClassName="text-[var(--accent)]"
-            className="[--enso-delay:150ms]"
-          />
-          <span className="text-ui pl-[0.32em] font-medium tracking-[0.32em] text-[var(--text-3)] uppercase">
-            Presense
-          </span>
-        </div>
+        {loading ? <Enso size={18} spin /> : <GoogleMark />}
+        Continue with Google
+      </ButtonPrimitive>
 
-        <div className="mb-7 text-center">
-          <h1 className="font-heading mb-1 text-[length:var(--text-title-2xl)] font-medium tracking-[-0.01em] text-[var(--text-1)]">
-            Sign in
-          </h1>
-          <p className="text-body" style={{ color: "var(--text-3)" }}>
-            A quiet place for what&apos;s on your mind.
-          </p>
-        </div>
-
-        <ButtonPrimitive
-          data-slot="button"
-          onClick={handleGoogle}
-          disabled={loading}
-          className={buttonVariants({
-            variant: "primary",
-            className: "w-full",
-          })}
-        >
-          {loading ? <Enso size={16} spin /> : <GoogleMark />}
-          Continue with Google
-        </ButtonPrimitive>
-
-        {/* India's DPDP Act treats under-18s as children (parental consent
-            required), so Presense is 18+. Sign-in and sign-up are the same
-            flow here, so this line covers new accounts too. */}
-        <p className="text-meta mt-5 text-center text-[var(--text-3)]">
-          By continuing, you confirm you&apos;re 18 or older and agree to the{" "}
-          <a
-            href="/terms"
-            className="text-[var(--accent-text)] underline underline-offset-2"
-          >
-            Terms
-          </a>{" "}
-          and{" "}
-          <a
-            href="/privacy"
-            className="text-[var(--accent-text)] underline underline-offset-2"
-          >
-            Privacy Policy
-          </a>
-          .
+      {shownError ? (
+        <p role="alert" className="login-note">
+          {shownError}
         </p>
-
-        {accountDeleted && !shownError && (
-          <p
-            role="status"
-            className="text-body mt-4 text-center text-[var(--text-2)]"
-          >
+      ) : (
+        accountDeleted && (
+          <p role="status" className="login-note">
             Your account has been deleted.
           </p>
-        )}
+        )
+      )}
 
-        {shownError && (
-          <p
-            role="alert"
-            className="text-body mt-4 rounded-[var(--radius-md)] p-3 text-center"
-            style={{
-              background: "var(--status-danger-dim)",
-              border: "0.5px solid var(--status-danger-border)",
-              color: "var(--status-danger)",
-            }}
-          >
-            {shownError}
-          </p>
-        )}
-      </div>
-    </div>
+      {/* India's DPDP Act treats under-18s as children (parental consent
+          required), so Presense is 18+. Sign-in and sign-up are the same
+          flow here, so this line covers new accounts too. */}
+      <p className="login-terms">
+        By continuing, you confirm you&apos;re 18 or older and agree to the{" "}
+        <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+      </p>
+    </main>
   );
 }
