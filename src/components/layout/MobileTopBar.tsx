@@ -7,7 +7,7 @@ import { Search, Inbox, Menu, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon as UiIcon } from "@/components/ui/Icon";
-import { navItems, isNavActive } from "@/lib/nav-config";
+import { isNavActive, pageTitle } from "@/lib/nav-config";
 import { useInboxCount } from "@/hooks/useInboxCount";
 import { useEffect, useState } from "react";
 
@@ -34,22 +34,18 @@ export function MobileTopBar() {
   }, [pathname]);
   const {
     userSettings,
-    setSettingsModalOpen,
     setSearchModalOpen,
     isMobileDrawerOpen,
     setIsMobileDrawerOpen,
   } = useAppStore(
     useShallow((s) => ({
       userSettings: s.userSettings,
-      setSettingsModalOpen: s.setSettingsModalOpen,
       setSearchModalOpen: s.setSearchModalOpen,
       isMobileDrawerOpen: s.isMobileDrawerOpen,
       setIsMobileDrawerOpen: s.setIsMobileDrawerOpen,
     })),
   );
-  const destination =
-    navItems.find((item) => isNavActive(pathname, item.href))?.label ??
-    (isNavActive(pathname, "/trash") ? "Trash" : "Presense");
+  const destination = pageTitle(pathname);
   const displayName = userSettings.display_name || "Presense User";
   const inboxLabel = inbox.isError
     ? "Inbox, count unavailable"
@@ -129,18 +125,18 @@ export function MobileTopBar() {
             <UiIcon size={20} strokeWidth={1.5} icon={CircleAlert} />
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setSettingsModalOpen(true, "account")}
+        <Link
+          href="/settings"
+          prefetch={false}
           className={controlClass}
-          aria-label="Account settings"
+          aria-label="Settings"
         >
           <Avatar
             name={displayName}
             color={chosenAvatarColor(userSettings.avatar_color)}
             size="sm"
           />
-        </button>
+        </Link>
       </div>
     </header>
   );

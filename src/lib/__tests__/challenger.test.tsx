@@ -118,7 +118,6 @@ describe("Phase 5 Challenger - Think Thread Entry Persistence", () => {
     useAppStore.setState({
       isCaptureModalOpen: false,
       isSearchModalOpen: false,
-      isSettingsModalOpen: false,
       userSettings: {},
     });
   });

@@ -1,12 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import { format } from "date-fns";
 import { Bell } from "lucide-react";
 import { Popover } from "@/components/ui/Popover";
-import { getReminderAvailability } from "@/lib/reminders";
+import { isStandalone } from "@/lib/platform";
+import {
+  getReminderAvailability,
+  REMINDERS_ELSEWHERE,
+  unblockSteps,
+} from "@/lib/reminders";
 import { announceReminderResult, turnOnReminders } from "@/lib/reminder-optin";
 import { formatReminderTime, reminderPresets } from "@/lib/reminder-times";
-import { useAppStore, type UserSettings } from "@/store/useAppStore";
+import type { UserSettings } from "@/store/useAppStore";
 
 const INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm";
 
@@ -25,7 +31,7 @@ export function RemindMeRow({
   onChange: (next: string) => void;
   settings: UserSettings | undefined;
 }) {
-  const setSettingsModalOpen = useAppStore((s) => s.setSettingsModalOpen);
+  const [explain, setExplain] = useState(false);
   const now = new Date();
   const presets = reminderPresets(now, settings);
   const chosen = value ? new Date(value) : null;
@@ -35,7 +41,7 @@ export function RemindMeRow({
   const reachable =
     availability === "granted" && settings?.notifications_enabled !== false;
   // Where the browser can still ask (or already allows), turn them on right
-  // here. Blocked or unsupported: Settings explains how to fix it.
+  // here. Blocked or unsupported: say how to fix it, without leaving the task.
   const canTurnOnHere =
     availability === "default" || availability === "granted";
 
@@ -98,12 +104,19 @@ export function RemindMeRow({
                   if (canTurnOnHere) {
                     void turnOnReminders("task").then(announceReminderResult);
                   } else {
-                    setSettingsModalOpen(true, "notifications");
+                    setExplain(true);
                   }
                 }}
               >
                 Turn them on
               </button>
+              {explain && !canTurnOnHere && (
+                <span role="status" className="mt-2 block text-[var(--text-2)]">
+                  {availability === "denied"
+                    ? unblockSteps(navigator.userAgent, isStandalone())
+                    : REMINDERS_ELSEWHERE[availability]}
+                </span>
+              )}
             </p>
           )}
         </div>

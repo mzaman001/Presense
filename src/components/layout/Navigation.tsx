@@ -7,7 +7,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { LayoutGroup, m, useReducedMotion } from "framer-motion";
 import {
   Settings,
@@ -31,7 +31,6 @@ import { useInboxCount } from "@/hooks/useInboxCount";
 import { useHaptics } from "@/hooks/useHaptics";
 import { getRitualDecision, toDateKey } from "@/lib/rituals";
 import { preloadRitualOverlay } from "@/components/layout/RitualOverlayDynamic";
-import { preloadSettingsModal } from "@/components/layout/DynamicModals";
 
 function NavRow({
   label,
@@ -95,6 +94,10 @@ function NavRow({
       href={href}
       aria-label={accessibleLabel ?? label}
       aria-current={active ? "page" : undefined}
+      // One opened rarely isn't fetched with every page, only on intent.
+      prefetch={onIntent ? false : undefined}
+      onPointerEnter={onIntent}
+      onFocus={onIntent}
       className={className}
     >
       {content}
@@ -192,6 +195,7 @@ const isMac = () => /Mac/.test(navigator.platform);
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const settings = useAppStore((s) => s.userSettings);
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = Boolean(systemReducedMotion || settings.reduce_motion);
@@ -214,6 +218,7 @@ export function Sidebar() {
   const email = typeof settings.email === "string" ? settings.email : "";
   const displayName = settings.display_name || email || "Presense User";
   const shared = { reducedMotion };
+  const warmSettings = () => router.prefetch("/settings");
 
   return (
     <LayoutGroup id="desktop-navigation">
@@ -355,19 +360,18 @@ export function Sidebar() {
               {...shared}
               label="Settings"
               icon={Settings}
-              onClick={() => useAppStore.getState().setSettingsModalOpen(true)}
-              onIntent={preloadSettingsModal}
+              href="/settings"
+              active={isNavActive(pathname, "/settings")}
+              onIntent={warmSettings}
             />
           </div>
         </div>
-        <button
-          type="button"
+        <Link
+          href="/settings?section=account"
+          prefetch={false}
           className="sidebar-account"
-          onPointerEnter={preloadSettingsModal}
-          onFocus={preloadSettingsModal}
-          onClick={() =>
-            useAppStore.getState().setSettingsModalOpen(true, "account")
-          }
+          onPointerEnter={warmSettings}
+          onFocus={warmSettings}
         >
           <span className="sidebar-icon" aria-hidden>
             <Avatar
@@ -395,7 +399,7 @@ export function Sidebar() {
             className="sidebar-shortcut shrink-0 text-[var(--text-3)]"
             aria-hidden
           />
-        </button>
+        </Link>
       </aside>
     </LayoutGroup>
   );

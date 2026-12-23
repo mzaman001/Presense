@@ -4,7 +4,6 @@ import { TEST_USER } from "./test-utils";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SearchModal } from "@/components/features/SearchModal";
-import { SettingsModal } from "@/components/features/SettingsModal";
 import { ThreadView } from "@/app/(app)/think/[id]/ThreadView";
 import { useAppStore } from "@/store/useAppStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -87,7 +86,6 @@ describe("Phase 3 - Integration Test Suite", () => {
     useAppStore.setState({
       isCaptureModalOpen: false,
       isSearchModalOpen: false,
-      isSettingsModalOpen: false,
       userSettings: {},
     });
   });
@@ -491,85 +489,6 @@ describe("Phase 3 - Integration Test Suite", () => {
 
       const taskResult = await screen.findByText("Review React docs");
       expect(taskResult).toBeInTheDocument();
-    });
-  });
-
-  describe("R2: SettingsModal Requirements", () => {
-    it("should verify that SettingsModal does not render Routing Confidence, NLP for dates, and People Briefings toggles", async () => {
-      mockSupabase.auth.getUser.mockResolvedValue({
-        data: { user: { id: "user-123", email: "test@example.com" } },
-      });
-      mockSupabase.from.mockReturnValue(
-        mockSupabaseQuery({
-          user_id: "user-123",
-          routing_confidence: "Medium",
-          nlp_date_parsing: true,
-          notif_briefing: true,
-        }),
-      );
-
-      useAppStore.setState({ isSettingsModalOpen: true });
-
-      render(<SettingsModal />, { wrapper });
-
-      await waitFor(() => {
-        expect(
-          screen.queryByText(/routing confidence/i),
-        ).not.toBeInTheDocument();
-        expect(screen.queryByText(/nlp date parsing/i)).not.toBeInTheDocument();
-      });
-    });
-
-    it("groups 'Start breaks automatically' with the focus rhythm settings", async () => {
-      mockSupabase.auth.getUser.mockResolvedValue({
-        data: { user: { id: "user-123", email: "test@example.com" } },
-      });
-      mockSupabase.from.mockReturnValue(
-        mockSupabaseQuery({
-          auto_start_breaks: true,
-        }),
-      );
-
-      useAppStore.setState({ isSettingsModalOpen: true });
-
-      render(<SettingsModal />, { wrapper });
-
-      await waitFor(() => {
-        const focusTab = screen.getByRole("button", { name: /focus/i });
-        fireEvent.click(focusTab);
-      });
-
-      const rhythmGroup = (await screen.findByText("Rhythm"))
-        .closest("section")
-        ?.querySelector(".settings-group");
-      expect(rhythmGroup).toBeInTheDocument();
-
-      const autoStartToggle = screen.getByRole("switch", {
-        name: "Start breaks automatically",
-      });
-      expect(rhythmGroup).toContainElement(autoStartToggle);
-      expect(rhythmGroup).toContainElement(
-        screen.getByText("Long break every"),
-      );
-    });
-
-    it("should verify that the settings tab defaults to the value specified in useAppStore.getState().settingsActiveTab", async () => {
-      mockSupabase.auth.getUser.mockResolvedValue({
-        data: { user: { id: "user-123", email: "test@example.com" } },
-      });
-      mockSupabase.from.mockReturnValue(mockSupabaseQuery({}));
-
-      useAppStore.setState({
-        isSettingsModalOpen: true,
-        settingsActiveTab: "focus",
-      });
-
-      render(<SettingsModal />, { wrapper });
-
-      await waitFor(() => {
-        const heading = screen.getByRole("heading", { level: 3 });
-        expect(heading.textContent).toBe("Focus");
-      });
     });
   });
 

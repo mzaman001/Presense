@@ -53,10 +53,6 @@ interface AppState {
   setSearchModalOpen: (open: boolean) => void;
   isMobileDrawerOpen: boolean;
   setIsMobileDrawerOpen: (open: boolean) => void;
-  isSettingsModalOpen: boolean;
-  setSettingsModalOpen: (open: boolean, defaultTab?: string) => void;
-  settingsActiveTab?: string;
-  setSettingsActiveTab: (tab: string) => void;
   userSettings: UserSettings;
   setUserSettings: (settings: UserSettings) => void;
   updateUserSetting: (key: string, value: unknown) => void;
@@ -90,14 +86,6 @@ const store = createStore<AppState>()((set) => ({
   setSearchModalOpen: (open) => set({ isSearchModalOpen: open }),
   isMobileDrawerOpen: false,
   setIsMobileDrawerOpen: (open) => set({ isMobileDrawerOpen: open }),
-  isSettingsModalOpen: false,
-  setSettingsModalOpen: (open, defaultTab) =>
-    set((state) => ({
-      isSettingsModalOpen: open,
-      settingsActiveTab: defaultTab || state.settingsActiveTab,
-    })),
-  settingsActiveTab: "account",
-  setSettingsActiveTab: (tab) => set({ settingsActiveTab: tab }),
   userSettings: {},
   setUserSettings: (settings) => set({ userSettings: settings }),
   updateUserSetting: (key, value) =>

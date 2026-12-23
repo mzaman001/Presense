@@ -46,7 +46,6 @@ beforeEach(() => {
     isMobileDrawerOpen: false,
     isCaptureModalOpen: false,
     isSearchModalOpen: false,
-    isSettingsModalOpen: false,
     activeTimer: null,
     userSettings: { display_name: "Alex", email: "alex@example.com" },
   });
@@ -82,9 +81,6 @@ function openDrawer(withTimer = false) {
 }
 
 // The account row reads out who's signed in first.
-const buttonName = (name: string) =>
-  name === "Account settings" ? /^Alex .*Account settings$/ : name;
-
 describe("MobileDrawer", () => {
   it("opens a named dialog with the complete navigation and a current destination", () => {
     openDrawer();
@@ -99,16 +95,11 @@ describe("MobileDrawer", () => {
     for (const name of ["Home", "Inbox", "Do", "Think", "Trash"]) {
       expect(screen.getByRole("link", { name })).toBeVisible();
     }
-    for (const name of [
-      "Capture",
-      "Search",
-      "Focus",
-      "Settings",
-      "Account settings",
-    ]) {
-      expect(
-        screen.getByRole("button", { name: buttonName(name) }),
-      ).toBeVisible();
+    for (const name of ["Settings", /^Alex .*Account settings$/]) {
+      expect(screen.getByRole("link", { name })).toBeVisible();
+    }
+    for (const name of ["Capture", "Search", "Focus"]) {
+      expect(screen.getByRole("button", { name })).toBeVisible();
     }
     expect(
       screen.getByRole("button", { name: "Close navigation menu" }),
@@ -132,7 +123,7 @@ describe("MobileDrawer", () => {
     expect(screen.getByRole("dialog")).toContainElement(
       document.activeElement as HTMLElement,
     );
-    const account = screen.getByRole("button", { name: /Account settings$/ });
+    const account = screen.getByRole("link", { name: /Account settings$/ });
     account.focus();
     fireEvent.keyDown(account, { key: "Tab" });
     expect(
@@ -171,28 +162,38 @@ describe("MobileDrawer", () => {
     expect(listeners.size).toBe(0);
   });
 
-  it.each(["Capture", "Search", "Settings", "Account settings"])(
+  it.each(["Capture", "Search"])(
     "hands off to %s without restoring hamburger focus",
     async (name) => {
       const { trigger } = openDrawer();
       const focus = vi.spyOn(trigger, "focus");
-      fireEvent.click(screen.getByRole("button", { name: buttonName(name) }));
+      fireEvent.click(screen.getByRole("button", { name }));
       await waitFor(() => {
         const state = useAppStore.getState();
         expect(state.isMobileDrawerOpen).toBe(false);
         expect(
           name === "Capture"
             ? state.isCaptureModalOpen
-            : name === "Search"
-              ? state.isSearchModalOpen
-              : state.isSettingsModalOpen,
+            : state.isSearchModalOpen,
         ).toBe(true);
       });
       expect(focus).not.toHaveBeenCalled();
-      if (name.endsWith("Account settings"))
-        expect(useAppStore.getState().settingsActiveTab).toBe("account");
     },
   );
+
+  it.each([
+    [/^Settings$/, "/settings"],
+    [/Account settings$/, "/settings?section=account"],
+  ])("links to %s and closes behind it", async (name, href) => {
+    openDrawer();
+    const link = screen.getByRole("link", { name });
+    expect(link).toHaveAttribute("href", href);
+    link.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(useAppStore.getState().isMobileDrawerOpen).toBe(false),
+    );
+  });
 
   it("hands focus from navigation to the timer without restoring hamburger focus", async () => {
     const { trigger } = openDrawer(true);

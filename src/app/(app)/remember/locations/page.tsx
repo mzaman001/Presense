@@ -2,8 +2,9 @@ import { Suspense } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase-server";
 import { fetchLocations } from "@/lib/locations";
-import { PageSkeleton } from "@/components/ui/Skeleton";
+import { loadRequestClock } from "@/lib/request-clock";
 import { LocationsView } from "./LocationsView";
+import { RememberLoading } from "./RememberLoading";
 
 /**
  * Not awaited: the page returns at once and the list streams in, so a
@@ -25,22 +26,12 @@ async function loadLocations() {
   }
 }
 
-export default function LocationsPage() {
+export default async function LocationsPage() {
+  const items = loadLocations();
+  const clock = await loadRequestClock();
   return (
-    <Suspense
-      fallback={
-        <div className="py-6">
-          <PageSkeleton count={4} type="task" />
-        </div>
-      }
-    >
-      <LocationsView
-        itemsPromise={loadLocations()}
-        // A Server Component renders once per request; this is that
-        // request's time, which the client reuses for staleness badges.
-        // eslint-disable-next-line react-hooks/purity
-        renderedAt={Date.now()}
-      />
+    <Suspense fallback={<RememberLoading />}>
+      <LocationsView itemsPromise={items} clock={clock} />
     </Suspense>
   );
 }

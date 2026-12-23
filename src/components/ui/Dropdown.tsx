@@ -31,14 +31,9 @@ interface DropdownProps {
   variant?: "select";
   /** Accessible name when there is no visible <label> wired to it. */
   "aria-label"?: string;
-  /**
-   * Opt-in for dropdowns inside a container that may still be mid-
-   * transform-animation when opened (e.g. SettingsModal's spring-in):
-   * autoUpdate polls via requestAnimationFrame so the panel tracks the
-   * trigger through the animation. Costs rAF work while open, so only
-   * set it where needed.
-   */
-  trackAnimatedAncestor?: boolean;
+  /** What the button shows instead of the chosen option and an arrow. */
+  trigger?: React.ReactNode;
+  triggerClassName?: string;
 }
 
 const normalize = (
@@ -67,7 +62,8 @@ export function Dropdown({
   placeholder = "Select…",
   colors = {},
   className = "",
-  trackAnimatedAncestor = false,
+  trigger,
+  triggerClassName = "select-trigger",
   "aria-label": ariaLabel,
 }: DropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -97,12 +93,7 @@ export function Dropdown({
         },
       }),
     ],
-    whileElementsMounted: trackAnimatedAncestor
-      ? (referenceEl, floatingEl, update) =>
-          autoUpdate(referenceEl, floatingEl, update, {
-            animationFrame: true,
-          })
-      : autoUpdate,
+    whileElementsMounted: autoUpdate,
   });
   const { setReference, setFloating, reference, floating } = refs;
 
@@ -235,20 +226,27 @@ export function Dropdown({
           }
         }}
         data-open={isOpen || undefined}
-        className="select-trigger"
+        className={triggerClassName}
       >
-        <span className="flex min-w-0 items-center gap-2.5">
-          {swatch(selected?.color)}
-          <span
-            className={cn("truncate", !selected && "text-[var(--text-muted)]")}
-          >
-            {selected?.label ?? (value || placeholder)}
-          </span>
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className="select-chevron size-4 shrink-0"
-        />
+        {trigger ?? (
+          <>
+            <span className="flex min-w-0 items-center gap-2.5">
+              {swatch(selected?.color)}
+              <span
+                className={cn(
+                  "truncate",
+                  !selected && "text-[var(--text-muted)]",
+                )}
+              >
+                {selected?.label ?? (value || placeholder)}
+              </span>
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className="select-chevron size-4 shrink-0"
+            />
+          </>
+        )}
       </button>
 
       {mounted && (

@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation";
 import { Plus, Settings, Search, Timer, Trash2, X } from "lucide-react";
 import { useShallow } from "zustand/shallow";
 import { useAppStore } from "@/store/useAppStore";
-import { preloadSettingsModal } from "@/components/layout/DynamicModals";
 import { cn } from "@/lib/utils";
 import { navItems, isNavActive } from "@/lib/nav-config";
 import { Avatar, chosenAvatarColor } from "@/components/ui/Avatar";
@@ -87,7 +86,6 @@ export function MobileDrawer() {
             if (
               !state.isCaptureModalOpen &&
               !state.isSearchModalOpen &&
-              !state.isSettingsModalOpen &&
               !state.activeRitual &&
               !window.matchMedia("(min-width: 48rem)").matches
             ) {
@@ -221,31 +219,30 @@ export function MobileDrawer() {
                 </span>
                 <span className="nav-shell-label">Trash</span>
               </Link>
-              <button
-                type="button"
-                onPointerDown={preloadSettingsModal}
-                onClick={() =>
-                  handOff(() =>
-                    useAppStore.getState().setSettingsModalOpen(true),
-                  )
+              <Link
+                href="/settings"
+                prefetch={false}
+                onClick={() => setIsMobileDrawerOpen(false)}
+                aria-current={
+                  isNavActive(pathname, "/settings") ? "page" : undefined
                 }
-                className={rowClass}
+                className={cn(
+                  rowClass,
+                  isNavActive(pathname, "/settings") &&
+                    "bg-[var(--accent-dim)] font-medium text-[var(--accent)]",
+                )}
               >
                 <span className="nav-shell-icon">
                   <UiIcon size={20} strokeWidth={1.5} icon={Settings} />
                 </span>
                 <span className="nav-shell-label">Settings</span>
-              </button>
+              </Link>
             </div>
           </div>
-          <button
-            type="button"
-            onPointerDown={preloadSettingsModal}
-            onClick={() =>
-              handOff(() =>
-                useAppStore.getState().setSettingsModalOpen(true, "account"),
-              )
-            }
+          <Link
+            href="/settings?section=account"
+            prefetch={false}
+            onClick={() => setIsMobileDrawerOpen(false)}
             className="nav-shell-account flex min-h-11 w-full shrink-0 items-center gap-3 border-t border-[var(--border-subtle)] px-4 py-4 text-left hover:bg-[var(--surface-hover)]"
           >
             <span aria-hidden>
@@ -269,7 +266,7 @@ export function MobileDrawer() {
                 )}
               </span>
             </span>
-          </button>
+          </Link>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
