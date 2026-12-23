@@ -247,6 +247,76 @@ describe("routeCapture", () => {
     });
   });
 
+  // Any time in the text used to make a task of it: "Why do I focus better
+  // at night?" was filed as "Why do I focus better?", due tonight.
+  describe("a time mentioned in passing", () => {
+    it.each([
+      "Why do I focus better at night?",
+      "why do I always check my phone at night",
+      "Why am I so tired every Monday?",
+      "How come I sleep badly on Sundays?",
+      "I met a kind stranger today",
+      "Today I met a kind stranger",
+      "This morning, I saw a heron by the river",
+      "I just finished a wonderful book tonight",
+      "We walked for 30 minutes today",
+      "I saw Sam on Friday",
+      "I had a lovely lunch with Priya today",
+      "I was really happy this morning",
+      "I called Mum today",
+    ])("keeps a reflection whole, in Think: %s", async (text) => {
+      const items = await routeCapture(text, defaults);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({
+        type: "thought",
+        title: text,
+        destinationId: "think",
+      });
+      expect(items[0].deadline ?? null).toBeNull();
+      expect(items[0].recurrence ?? null).toBeNull();
+    });
+
+    it.each([
+      // The other half of each pair: near the same words, but to be done.
+      ["Call Mum tonight", "Call Mum"],
+      ["Dentist tomorrow at 10", "Dentist"],
+      ["Submit the report Friday", "Submit the report"],
+      ["Focus session tonight", "Focus session"],
+      ["Why not call Mum tonight?", "Why not call Mum?"],
+      ["Why don't we meet tomorrow?", "Why don't we meet?"],
+      ["Meet a friend today", "Meet a friend"],
+      ["I meet Sam tomorrow", "I meet Sam"],
+      ["I need to see Sam on Friday", "See Sam"],
+      ["I met Sam today, send him the photos", null],
+      ["I met Sam today and need to call him back", null],
+      ["I saw the rent is due Friday", null],
+      ["I booked the dentist for tomorrow at 10", null],
+      ["I had to call Mum today", null],
+      ["I was going to call Mum tonight", null],
+      ["I was supposed to pay rent today", null],
+      ["I had a call today at 5pm", null],
+      ["I forgot to call Mum today", null],
+      ["I finished the draft, final version tomorrow", null],
+      ["Why do I feel tired today #health", null],
+    ] as const)("still makes a dated task of: %s", async (text, title) => {
+      const [item] = await routeCapture(text, defaults);
+      expect(item.type).toBe("task");
+      expect(item.deadline).toBeTruthy();
+      if (title) expect(item.title).toBe(title);
+    });
+
+    it("still sorts each sentence on its own", async () => {
+      const items = await routeCapture(
+        "I met a kind stranger today. Call Mum tonight",
+        defaults,
+      );
+      expect(items.map((i) => [i.destinationId, i.title])).toEqual([
+        ["think", "I met a kind stranger today"],
+        ["do", "Call Mum"],
+      ]);
+    });
+  });
+
   describe("location wording", () => {
     it("reads 'I left my keys in the kitchen drawer'", async () => {
       const [item] = await routeCapture(

@@ -260,6 +260,55 @@ export const PUT_AWAY =
   /^(?:i\s+(?:just\s+)?(?:left|put|placed|stored|kept|hid|stashed)|i(?:['’]ve|\s+have)\s+(?:left|put|placed|stored|kept|hidden|stashed)|(?:left|placed|stored|hid|stashed))\s+(?:(?:my|the|our|his|her|their|a|an|your)\s+)?(.+?)\s+(in|on|at|under|behind|inside|beside|next\s+to|by)\s+(.+)$/i;
 const ARTICLE = /^(my|the|our|his|her|their|a|an|your)\s+/i;
 
+// ─── Reflections ────────────────────────────────────────────────────────────
+// "Why do I focus better at night?", "I met a kind stranger today": a time
+// is mentioned, but there is nothing to do. Deliberately narrow: whatever
+// these don't clearly match is sorted as before.
+
+// "Why not call Mum?" and "why don't we meet?" suggest doing something.
+const WHY_I =
+  /^(?:why|how\s+come)\s+(?!not\b|don['’]?t\s+(?:i|we|you)\b)(?:[\w'’]+\s+)?(?:i|i['’]m|we|my|our)\b/i;
+
+const WHEN_FIRST =
+  "(?:(?:today|tonight|yesterday|last\\s+night|this\\s+(?:morning|afternoon|evening))\\s*,?\\s+)?";
+const WHO =
+  "(?:i|we|he|she|they)\\s+(?:(?:just|really|finally|also|actually)\\s+)?";
+// Verbs that can only tell what happened, whatever day is named. Not
+// "booked", "agreed" or "planned": those often carry a date to come.
+const HAPPENED = new RegExp(
+  `^${WHEN_FIRST}${WHO}(?:met|saw|went|felt|ate|slept|woke|walked|ran|swam|cycled|hiked|danced|played|cooked|talked|spoke|chatted|laughed|cried|smiled|enjoyed|loved|liked|hated|learned|learnt|noticed|watched|visited|finished|heard|dreamed|dreamt|helped|thanked)\\b`,
+  "i",
+);
+// These also start plans ("I had a call at 5"), so only with a day that is
+// already here and no clock time.
+const HAPPENED_TODAY = new RegExp(
+  `^${WHEN_FIRST}${WHO}(?:had|was|were|found|made|bought|called|gave|took)\\b`,
+  "i",
+);
+const TODAY_OR_BEFORE =
+  /\b(?:today|yesterday|earlier|last\s+night|this\s+(?:morning|afternoon))\b/i;
+const CLOCK_TIME =
+  /\bat\s+\d|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\d:\d{2}|\b(?:noon|midday|midnight)\b/i;
+// Something still to do, or a day to come, anywhere in the text.
+const STILL_TO_DO =
+  /\b(?:remind|remember\s+to|forg[eo]t\s+to|needs?|have\s+to|has\s+to|had\s+to|got\s+to|gotta|must|should|(?:going|supposed|meant|about)\s+to|due|deadline|to-?do|tomorrow|tmrw|next)\b/i;
+// "I met Sam today, send him the photos": a task joined on.
+const THEN_A_TASK = new RegExp(
+  `(?:[,;:\\-–]|\\b(?:and|so|then))\\s+(?:then\\s+)?${words(TASK_VERBS).source}`,
+  "i",
+);
+
+function isReflection(text: string): boolean {
+  if (WHY_I.test(text)) return true;
+  if (STILL_TO_DO.test(text) || THEN_A_TASK.test(text)) return false;
+  return (
+    HAPPENED.test(text) ||
+    (HAPPENED_TODAY.test(text) &&
+      TODAY_OR_BEFORE.test(text) &&
+      !CLOCK_TIME.test(text))
+  );
+}
+
 const capitalise = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -481,6 +530,28 @@ export async function routeCapture(
         taskReading,
         confidence: 0.84,
         reason: "thought_label",
+      }),
+    );
+    return results;
+  }
+
+  // A reflection that mentions a time. A priority or #tag is typed on
+  // purpose, so that still makes it a task.
+  if (
+    parsed.priority === null &&
+    parsed.category === null &&
+    isReflection(sourceText)
+  ) {
+    results.push(
+      routedItem({
+        type: "thought",
+        title: sourceText,
+        destination: "Think",
+        destinationId: "think",
+        sourceText,
+        taskReading,
+        confidence: 0.78,
+        reason: "thought_reflection",
       }),
     );
     return results;
