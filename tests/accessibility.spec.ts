@@ -55,6 +55,28 @@ async function scanColorContrast(
 const AVATAR_SELECTOR = '[role="img"][aria-label$="avatar"]';
 
 test.describe("Accessibility Audits (Axe WCAG)", () => {
+  test("a missing address gets the 404 screen, readable in both modes", async ({
+    page,
+  }) => {
+    for (const mode of ["light", "dark"]) {
+      await page.addInitScript(
+        (m) => localStorage.setItem("presense_color_mode", m),
+        mode,
+      );
+      // Under /login, so it is reached without signing in.
+      const response = await page.goto("/login/no-such-page");
+      expect(response?.status()).toBe(404);
+      await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
+      await expect(page.getByRole("link", { name: "Go home" })).toBeVisible();
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations).toEqual([]);
+    }
+    // Signed out, home is the sign-in page.
+    await page.getByRole("link", { name: "Go home" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByText("There’s no page here.")).toHaveCount(0);
+  });
+
   test("login page passes WCAG 2.1/2.2 AA accessibility scan", async ({
     page,
   }) => {

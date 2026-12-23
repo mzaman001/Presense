@@ -1,4 +1,4 @@
-/* Loaded by /login, /onboarding and /~offline only. */
+/* Loaded by /login, /onboarding, /~offline and the 404 screen only. */
 @layer components {
   /* The page around the scene. It says how far the day has come (data-sky),
      how many times the sun has been lifted (--up) and where its words end
