@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
   // which the Rust port doesn't support.
   reactCompiler: true,
   experimental: {
+    // app/global-not-found.tsx: a missing address gets a page of its own, so
+    // no other page carries the 404 screen (app/not-found.tsx is sent with
+    // every page).
+    globalNotFound: true,
     // Keeps a visited page's server payload for a minute, so going back to a
     // tab is instant instead of waiting on the server behind a skeleton
     // (Do 650-730 ms -> ~155 ms on a throttled phone). What it shows isn't

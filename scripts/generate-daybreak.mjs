@@ -38,6 +38,8 @@ function daybreak({ width, bleed, zoom, valley, seed, scale, trees }) {
     pines: trees
       .map(([a, b, count, height]) => wood(ground[1], a, b, count, height))
       .join(""),
+    // How far below the horizon the middle ridge is, in the middle.
+    dip: Math.round(ground[1](width / 2)) - HORIZON,
   };
 }
 
@@ -79,6 +81,8 @@ export interface DaybreakDrawing {
   tops: number[];
   /** The wood on the middle ridge. */
   pines: string;
+  /** How far below the horizon the middle ridge is, in the middle. */
+  dip: number;
 }
 ${Object.entries(drawings)
   .map(

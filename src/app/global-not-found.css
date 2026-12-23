@@ -1,0 +1,69 @@
+/* Sign-in's hills (ui/daybreak.css) with a signpost against the sun. */
+@layer components {
+  .lost {
+    /* The drawing reaches 350px below its horizon, and no further. */
+    --ground: clamp(190px, 35dvh, 345px);
+    --sign: clamp(124px, 24dvh, 250px);
+    --dip: var(--dip-phone);
+    padding: calc(env(safe-area-inset-top, 0px) + 13dvh) 24px 32px;
+  }
+  /* Whole, and resting just clear of the horizon behind the post. */
+  .lost .daybreak-sun {
+    --sun-d: calc(var(--sign) * 0.72);
+    transform: translateY(calc(100dvh - var(--ground) - var(--sun-d) - 8px));
+  }
+  .lost h1 {
+    font-family: var(--font-heading);
+    font-size: clamp(2.125rem, 1.5rem + 3vw, 3.5rem);
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+  }
+  .lost p {
+    margin-top: 12px;
+    color: var(--text-1);
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+  .lost-scene {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+  }
+  .lost-sign {
+    position: absolute;
+    bottom: calc(var(--ground) - var(--dip) - 6px);
+    left: 50%;
+    height: var(--sign);
+    overflow: visible;
+    fill: var(--sky-ink);
+    translate: -50%;
+  }
+  /* Down to one nail, so it stirs a little. */
+  .lost-board {
+    transform-origin: 60px 92px;
+    transform: rotate(-18deg);
+    animation: lost-swing 5s ease-in-out infinite alternate;
+  }
+  @keyframes lost-swing {
+    from {
+      transform: rotate(-21deg);
+    }
+    to {
+      transform: rotate(-15deg);
+    }
+  }
+  @media (min-width: 768px) {
+    .lost {
+      --dip: var(--dip-wide);
+    }
+  }
+  /* A phone on its side has room for the words only. */
+  @media (max-height: 480px) {
+    .lost-scene {
+      display: none;
+    }
+  }
+}
