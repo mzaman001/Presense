@@ -214,6 +214,16 @@ const TASK_RE = words(TASK_KW);
 export const TASK_VERB_RE = new RegExp(`^${words(TASK_VERBS).source}`, "i");
 const THOUGHT_RE = words(THOUGHT_KW);
 const LOCATION_RE = words(LOCATION_KW);
+// "is under the flowerpot". These words often aren't about a place ("under
+// review", "behind schedule"), so one has to follow: "the …", "my …",
+// "Mum's …".
+const IS_BESIDE =
+  /^(.+?)\s+(?:is|are)\s+((?:under|inside|behind|beside)\s+(?:(?:my|the|our|his|her|their|a|an|your)|[\w-]+['’]s)\s+.+)$/i;
+// "under the weather", "behind the schedule": sayings and abstractions.
+const NOT_A_PLACE =
+  /\b(?:a\s+(?:lot|bit|great\s+deal)\s+of|weather|impression|influence|pressure|stress|microscope|spotlight|radar|circumstances?|control|law|rules?|terms|budget|schedule|plan|curve|times|deadline|management|review|investigation|discussion|construction|consideration|delay|decision|idea)\b/i;
+const ASKS_OR_WONDERS =
+  /^(?:why|how|where|when|what|who|which|if|whether|maybe|perhaps)\b/i;
 // "this is in progress": a pronoun isn't a thing you put somewhere.
 const NOT_AN_ITEM =
   /^(?:this|that|it|everything|nothing|something|there|here|he|she|they|we|i|you|which|what|who)$/i;
@@ -425,8 +435,33 @@ function readPutAway(text: string): PlaceReading | null {
   };
 }
 
+/** "The spare key is under the flowerpot". */
+function readBeside(text: string): PlaceReading | null {
+  const match = text.match(IS_BESIDE);
+  if (!match) return null;
+  const [, rawThing, place] = match;
+  const thing = rawThing.replace(ARTICLE, "");
+  // "Check the cat is inside the house" is something to do; "iron is under
+  // the sink" isn't, though "iron" can be a verb.
+  const instructs =
+    /\s/.test(rawThing) && TASK_VERB_RE.test(stripLeadIn(rawThing));
+  if (
+    instructs ||
+    // "in the box that is under the stairs": the first place wins.
+    LOCATION_RE.test(rawThing) ||
+    NOT_AN_ITEM.test(thing) ||
+    ASKS_OR_WONDERS.test(rawThing) ||
+    THOUGHT_RE.test(rawThing) ||
+    NOT_A_PLACE.test(place)
+  )
+    return null;
+  return { name: capitalise(thing), place };
+}
+
 /** "My keys are in the drawer". */
 function readKeptIn(text: string): PlaceReading | null {
+  const beside = readBeside(text);
+  if (beside) return beside;
   const match = text.match(LOCATION_RE);
   if (!match) return null;
   const at = match.index ?? 0;

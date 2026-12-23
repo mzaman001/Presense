@@ -351,6 +351,67 @@ describe("routeCapture", () => {
     });
   });
 
+  describe("places under, inside, behind and beside", () => {
+    it("splits at the first place when there are two", async () => {
+      const [item] = await routeCapture(
+        "My key is in the box that is under the stairs",
+        defaults,
+      );
+      expect(item).toMatchObject({
+        item_name: "Key",
+        title: "box that is under the stairs",
+      });
+    });
+
+    it.each([
+      [
+        "The spare key is under the flowerpot",
+        "Spare key",
+        "under the flowerpot",
+      ],
+      [
+        "My passport is inside the blue folder",
+        "Passport",
+        "inside the blue folder",
+      ],
+      ["The ladder is behind the shed", "Ladder", "behind the shed"],
+      ["The bins are beside our garage", "Bins", "beside our garage"],
+      ["the book is under Mum's bed", "Book", "under Mum's bed"],
+      ["Iron is under the sink", "Iron", "under the sink"],
+      [
+        "The key is under the box that is in the hall",
+        "Key",
+        "under the box that is in the hall",
+      ],
+    ])("remembers %s", async (text, name, place) => {
+      const [item] = await routeCapture(text, defaults);
+      expect(item).toMatchObject({
+        type: "location",
+        item_name: name,
+        title: place,
+      });
+    });
+
+    it.each([
+      "the project is under review",
+      "The project is under the new budget",
+      "The house is under construction",
+      "Mum is under the weather",
+      "The team is under a lot of pressure",
+      "The report is behind schedule",
+      "The worst is behind us",
+      "The kids are inside",
+      "She is behind the shed",
+      "I think the answer is inside the question",
+      "What is behind the delay?",
+      "Check the cat is inside the house",
+      "The meeting is behind the school tomorrow at 10",
+    ])("doesn't take it for a place: %s", async (text) => {
+      const [item] = await routeCapture(text, defaults);
+      expect(item.type).not.toBe("location");
+    });
+  });
+
   describe("location routing", () => {
     it("routes 'is in' to Locations", async () => {
       const result = await routeCapture("keys are in the drawer", defaults);

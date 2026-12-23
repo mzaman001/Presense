@@ -99,6 +99,11 @@ describe("routeInboxItem", () => {
       "my keys are in the drawer. Call Mum",
       { item_name: "Keys", location_text: "drawer. Call Mum" },
     ],
+    // Used to be the whole sentence, twice.
+    [
+      "The spare key is under the flowerpot",
+      { item_name: "Spare key", location_text: "under the flowerpot" },
+    ],
     [
       "The passport went to Dad",
       {

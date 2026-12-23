@@ -98,6 +98,19 @@ describe("changing where a capture goes", () => {
     });
   });
 
+  it("reads the thing and place for Remember after a stop in Inbox", async () => {
+    const item = await route("The spare key is under the flowerpot");
+    const inbox = withDestination(item, "inbox");
+    expect(inbox.title).toBe("The spare key is under the flowerpot");
+    const [location] = rowsForCapture(USER, [
+      withDestination(inbox, "locations"),
+    ]);
+    expect(location.row).toMatchObject({
+      item_name: "Spare key",
+      location_text: "under the flowerpot",
+    });
+  });
+
   it("keeps a place that itself says where it is", async () => {
     const item = await route("The key is in the box that is in the hall");
     expect(item).toMatchObject({
