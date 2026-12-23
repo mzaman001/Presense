@@ -51,7 +51,13 @@ describe("the line under the mountain, with earlier tasks still open", () => {
   const thisMorning = task("2026-10-05T03:30:00Z");
   const doneToday = ["2026-10-05T01:00:00Z"];
   const label = (tasks: ReturnType<typeof task>[], done: string[] = []) =>
-    dayProgressLabel(dayProgress(tasks, done, clock));
+    dayProgressLabel(dayProgress(tasks, done, clock)).replaceAll("\u00a0", " ");
+
+  it("only breaks between its two halves", () => {
+    expect(
+      dayProgressLabel({ left: 0, done: 1, carried: 2 }).split("· "),
+    ).toEqual(["Today's tasks done\u00a0", "2\u00a0carried\u00a0over"]);
+  });
 
   it("says today's are done and how many were carried over", () => {
     expect(label([yesterday], doneToday)).toBe(
@@ -84,7 +90,7 @@ describe("the line under the mountain, with earlier tasks still open", () => {
     expect(
       label(
         [
-          task(past, { status: "completed" }),
+          task(past, { status: "done" }),
           task(past, { status: "inbox" }),
           task(past, { start_date: "2026-10-06T10:00:00Z" }),
         ],

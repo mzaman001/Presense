@@ -54,7 +54,9 @@ export function dayProgressLabel({
         : done > 0
           ? "Today's tasks done"
           : "Nothing due today";
-    return `${today} · ${carried} carried over`;
+    // No-break spaces: on a phone it wraps between the two, short of the flag
+    // (.do-count), and never inside "8 carried over".
+    return `${today}\u00a0· ${carried}\u00a0carried\u00a0over`;
   }
   if (left > 0) return `${left} left today`;
   return done > 0 ? "All done for today" : "Nothing due today";
