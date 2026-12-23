@@ -85,6 +85,14 @@ const DESTINATIONS: {
 const destinationMeta = (id: DestinationId) =>
   DESTINATIONS.find((d) => d.id === id) ?? DESTINATIONS[3];
 
+/**
+ * The plain "Saved to…" toast, so opening capture again can clear it: on a
+ * phone it covers the panel's date row. The offline one isn't kept here and
+ * stays, since it says something the user may not have read yet. Outside the
+ * component, which is gone by then.
+ */
+let savedToast: string | number | null = null;
+
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 function formatCaptureDeadline(iso: string) {
@@ -383,6 +391,12 @@ export function CaptureModal() {
   }, []);
 
   useEffect(() => {
+    if (!isCaptureModalOpen || savedToast === null) return;
+    toast.dismiss(savedToast);
+    savedToast = null;
+  }, [isCaptureModalOpen]);
+
+  useEffect(() => {
     if (!input.trim()) return;
     let cancelled = false;
     const text = input;
@@ -501,7 +515,7 @@ export function CaptureModal() {
       const where = labels.join(" and ");
       setSavedTo(where);
       haptics.success();
-      if (navigator.onLine) toast.success(`Saved to ${where}`);
+      if (navigator.onLine) savedToast = toast.success(`Saved to ${where}`);
       else
         toast.success(`Saved to ${where}`, {
           description: "Saved on this device. It syncs when you're online.",
