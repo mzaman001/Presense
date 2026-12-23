@@ -1,6 +1,6 @@
 import { useUserId } from "@/components/providers/SessionProvider";
 import { logger } from "@/lib/logger";
-import { useState, useEffect, useId, useRef } from "react";
+import { useState, useEffect, useId } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MapPin, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
@@ -79,8 +79,10 @@ export function LocationAddPanel({
 
   // BUG-42: RHF's formState.isDirty is non-reactive for unwatched fields and
   // setValue() never marks dirty on its own — compare field values against a
-  // baseline captured at open instead.
-  const baselineRef = useRef({ itemName: "", locationText: "" });
+  // baseline captured at open instead. State, not a ref: opening on the same
+  // field values changed only the ref, nothing redrew, and Cancel compared
+  // against the thing that was open before.
+  const [baseline, setBaseline] = useState({ itemName: "", locationText: "" });
   const snapshot = () => ({
     itemName: watch("itemName") ?? "",
     locationText: watch("locationText") ?? "",
@@ -92,8 +94,9 @@ export function LocationAddPanel({
         queryClient.getQueryData<LocationItem[]>(locationsQueryKey("")) ?? [],
       )
     : [];
+  // Closed, there is nothing to lose (this stays mounted between uses).
   const dirty =
-    JSON.stringify(snapshot()) !== JSON.stringify(baselineRef.current);
+    isOpen && JSON.stringify(snapshot()) !== JSON.stringify(baseline);
   useUnsavedGuard(dirty);
 
   const handleClose = () => {
@@ -106,14 +109,15 @@ export function LocationAddPanel({
 
   useEffect(() => {
     if (isOpen) {
-      if (itemToEdit) {
-        setValue("itemName", itemToEdit.item_name || "");
-        setValue("locationText", itemToEdit.location_text || "");
-      } else {
-        setValue("itemName", initialName || "");
-        setValue("locationText", "");
-      }
-      baselineRef.current = snapshot();
+      const start = itemToEdit
+        ? {
+            itemName: itemToEdit.item_name || "",
+            locationText: itemToEdit.location_text || "",
+          }
+        : { itemName: initialName || "", locationText: "" };
+      setValue("itemName", start.itemName);
+      setValue("locationText", start.locationText);
+      setBaseline(start);
       setErrorMsg(null);
     } else {
       reset();
