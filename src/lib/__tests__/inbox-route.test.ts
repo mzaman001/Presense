@@ -93,6 +93,25 @@ describe("routeInboxItem", () => {
     });
   });
 
+  it.each([
+    // Used to be split into items, and everything after the first was lost.
+    [
+      "my keys are in the drawer. Call Mum",
+      { item_name: "Keys", location_text: "drawer. Call Mum" },
+    ],
+    [
+      "The passport went to Dad",
+      {
+        item_name: "The passport went to Dad",
+        location_text: "The passport went to Dad",
+      },
+    ],
+  ])("keeps every word when it goes to Remember: %s", async (title, row) => {
+    const { supabase, calls } = mockSupabase();
+    await routeInboxItem(supabase, { ...item, title }, "remember");
+    expect(calls[1].arg).toMatchObject(row);
+  });
+
   it("starts a routed thread with the text as its first entry", async () => {
     const { supabase, calls } = mockSupabase();
     await routeInboxItem(

@@ -41,7 +41,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { destinationIdToLabel, type RoutedItem } from "@/lib/capture-router";
+import type { RoutedItem } from "@/lib/capture-router";
+import { editCaptureItem, withDestination } from "@/lib/capture-destination";
 import { ModalErrorBoundary } from "@/components/ui/ModalErrorBoundary";
 import { Sheet } from "@/components/ui/Sheet";
 import { useHaptics } from "@/hooks/useHaptics";
@@ -112,12 +113,6 @@ const toLocalISOString = (date: Date) => {
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
-
-const withDestination = (item: RoutedItem, id: DestinationId): RoutedItem => ({
-  ...item,
-  destinationId: id,
-  destination: destinationIdToLabel(id),
-});
 
 /**
  * Overrides are keyed by item index and only apply while the capture still
@@ -236,10 +231,11 @@ function ItemMeta({
   onChangeDate?: () => void;
 }) {
   const colors = useAppStore((s) => s.userSettings?.do_category_colors);
-  const isDo = item.destinationId === "do";
+  // Inbox saves these too, so it shows them.
+  const isTask = item.destinationId === "do" || item.destinationId === "inbox";
   const priority = PRIORITIES.find((p) => p.value === item.priority);
   const rows = [
-    (isDo || item.destinationId === "inbox") && item.deadline && (
+    isTask && item.deadline && (
       <div key="date" className="panel-row !min-h-[52px]">
         <UiIcon icon={Calendar} />
         <span className="flex-1">{formatCaptureDeadline(item.deadline)}</span>
@@ -254,12 +250,12 @@ function ItemMeta({
         )}
       </div>
     ),
-    isDo && item.recurrence && (
+    isTask && item.recurrence && (
       <MetaRow key="repeat" icon={Repeat}>
         {formatRRule(item.recurrence)}
       </MetaRow>
     ),
-    isDo && item.category && (
+    isTask && item.category && (
       <MetaRow key="category" icon={Tag} label="Category">
         <span
           className="label-chip capitalize"
@@ -272,7 +268,7 @@ function ItemMeta({
         </span>
       </MetaRow>
     ),
-    isDo && priority && (
+    isTask && priority && (
       <MetaRow key="priority" icon={Flag} label="Priority">
         <span
           className="label-chip"
@@ -283,7 +279,7 @@ function ItemMeta({
         </span>
       </MetaRow>
     ),
-    isDo && item.estimateMinutes && (
+    isTask && item.estimateMinutes && (
       <MetaRow key="estimate" icon={Timer}>
         {formatEstimate(item.estimateMinutes)}
       </MetaRow>
@@ -318,19 +314,17 @@ function Understood({ text, title }: { text: string; title?: string }) {
 
 function describeItem(item: RoutedItem) {
   const parts = [`Saves to ${destinationMeta(item.destinationId).label}`];
-  if (
-    (item.destinationId === "do" || item.destinationId === "inbox") &&
-    item.deadline
-  ) {
+  const isTask = item.destinationId === "do" || item.destinationId === "inbox";
+  if (isTask && item.deadline) {
     parts.push(`due ${formatCaptureDeadline(item.deadline)}`);
   }
-  if (item.destinationId === "do" && item.category) {
+  if (isTask && item.category) {
     parts.push(`in ${item.category}`);
   }
-  if (item.destinationId === "do" && item.priority) {
+  if (isTask && item.priority) {
     parts.push(`${PRIORITY_LABEL[item.priority].toLowerCase()} priority`);
   }
-  if (item.destinationId === "do" && item.estimateMinutes) {
+  if (isTask && item.estimateMinutes) {
     parts.push(`about ${formatEstimate(item.estimateMinutes)}`);
   }
   return parts.join(", ");
@@ -582,10 +576,15 @@ export function CaptureModal() {
     }
   }, [input, resolveItems]);
 
-  const updateReviewItem = (index: number, updates: Partial<RoutedItem>) => {
+  const updateReviewItem = (
+    index: number,
+    change: Parameters<typeof editCaptureItem>[1],
+  ) => {
     setReviewItems((prev) =>
       prev
-        ? prev.map((item, i) => (i === index ? { ...item, ...updates } : item))
+        ? prev.map((item, i) =>
+            i === index ? editCaptureItem(item, change) : item,
+          )
         : prev,
     );
   };

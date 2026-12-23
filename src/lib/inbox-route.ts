@@ -1,23 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { activateItemPatch, restoreItemPatch } from "@/lib/item-lifecycle";
-import { routeCapture, type RoutedItem } from "@/lib/capture-router";
+import type { RoutedItem } from "@/lib/capture-router";
+import { placeFor } from "@/lib/capture-destination";
 import { rowsForCapture } from "@/lib/capture-outbox";
 
-/** The router's reading of a location, or the whole text as both parts. */
-async function asLocation(text: string): Promise<RoutedItem> {
-  try {
-    const [first] = await routeCapture(text, {});
-    if (first?.destinationId === "locations" && first.item_name) return first;
-  } catch {
-    // Parsing unavailable: keep the text whole.
-  }
+/** The thing and its place, or the whole text as both parts. */
+function asLocation(text: string): RoutedItem {
+  const { name, place } = placeFor(text);
   return {
     type: "location",
-    title: text,
+    title: place,
     destination: "Remember → Locations",
     destinationId: "locations",
-    item_name: text,
+    item_name: name,
     confidence: 1,
     reason: "inbox_route",
   };
@@ -74,7 +70,7 @@ export async function routeInboxItem(
   const userId = item.user_id ?? original.user_id;
   const routed: RoutedItem =
     space === "remember"
-      ? await asLocation(item.title)
+      ? asLocation(item.title)
       : {
           type: "thought",
           title: item.title,
