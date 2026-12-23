@@ -1,5 +1,9 @@
 import { DEFAULT_DO_CATEGORIES } from "@/lib/constants";
-import { parseTaskText, stripLeadIn } from "@/lib/nlp/parse-task-text";
+import {
+  parseTaskText,
+  stripLeadIn,
+  type ParsedTaskText,
+} from "@/lib/nlp/parse-task-text";
 import type { UserSettings } from "@/store/useAppStore";
 
 // ─── Keyword arrays (from spec Section 12.3) ────────────────────────────────
@@ -206,16 +210,20 @@ const escapeRegExp = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whole words only: "must" shouldn't match "mustard", nor "book" "notebook". */
 const words = (list: string[]) =>
   new RegExp(`\\b(?:${list.map(escapeRegExp).join("|")})(?![\\w'’-])`, "i");
-// One split pattern per location keyword, built here from the fixed list:
-// splitting case-insensitively keeps the original case of what's around it,
-// and no pattern is ever built from what the user typed.
-const LOCATION_SPLIT = new Map(
-  LOCATION_KW.map((kw) => [kw, new RegExp(`\\b${escapeRegExp(kw)}\\b`, "i")]),
-);
 const TASK_RE = words(TASK_KW);
 export const TASK_VERB_RE = new RegExp(`^${words(TASK_VERBS).source}`, "i");
 const THOUGHT_RE = words(THOUGHT_KW);
 const LOCATION_RE = words(LOCATION_KW);
+// "is under the flowerpot". These words often aren't about a place ("under
+// review", "behind schedule"), so one has to follow: "the …", "my …",
+// "Mum's …".
+const IS_BESIDE =
+  /^(.+?)\s+(?:is|are)\s+((?:under|inside|behind|beside)\s+(?:(?:my|the|our|his|her|their|a|an|your)|[\w-]+['’]s)\s+.+)$/i;
+// "under the weather", "behind the schedule": sayings and abstractions.
+const NOT_A_PLACE =
+  /\b(?:a\s+(?:lot|bit|great\s+deal)\s+of|weather|impression|influence|pressure|stress|microscope|spotlight|radar|circumstances?|control|law|rules?|terms|budget|schedule|plan|curve|times|deadline|management|review|investigation|discussion|construction|consideration|delay|decision|idea)\b/i;
+const ASKS_OR_WONDERS =
+  /^(?:why|how|where|when|what|who|which|if|whether|maybe|perhaps)\b/i;
 // "this is in progress": a pronoun isn't a thing you put somewhere.
 const NOT_AN_ITEM =
   /^(?:this|that|it|everything|nothing|something|there|here|he|she|they|we|i|you|which|what|who)$/i;
@@ -262,11 +270,70 @@ export const PUT_AWAY =
   /^(?:i\s+(?:just\s+)?(?:left|put|placed|stored|kept|hid|stashed)|i(?:['’]ve|\s+have)\s+(?:left|put|placed|stored|kept|hidden|stashed)|(?:left|placed|stored|hid|stashed))\s+(?:(?:my|the|our|his|her|their|a|an|your)\s+)?(.+?)\s+(in|on|at|under|behind|inside|beside|next\s+to|by)\s+(.+)$/i;
 const ARTICLE = /^(my|the|our|his|her|their|a|an|your)\s+/i;
 
+// ─── Reflections ────────────────────────────────────────────────────────────
+// "Why do I focus better at night?", "I met a kind stranger today": a time
+// is mentioned, but there is nothing to do. Deliberately narrow: whatever
+// these don't clearly match is sorted as before.
+
+// "Why not call Mum?" and "why don't we meet?" suggest doing something.
+const WHY_I =
+  /^(?:why|how\s+come)\s+(?!not\b|don['’]?t\s+(?:i|we|you)\b)(?:[\w'’]+\s+)?(?:i|i['’]m|we|my|our)\b/i;
+
+const WHEN_FIRST =
+  "(?:(?:today|tonight|yesterday|last\\s+night|this\\s+(?:morning|afternoon|evening))\\s*,?\\s+)?";
+const WHO =
+  "(?:i|we|he|she|they)\\s+(?:(?:just|really|finally|also|actually)\\s+)?";
+// Verbs that can only tell what happened, whatever day is named. Not
+// "booked", "agreed" or "planned": those often carry a date to come.
+const HAPPENED = new RegExp(
+  `^${WHEN_FIRST}${WHO}(?:met|saw|went|felt|ate|slept|woke|walked|ran|swam|cycled|hiked|danced|played|cooked|talked|spoke|chatted|laughed|cried|smiled|enjoyed|loved|liked|hated|learned|learnt|noticed|watched|visited|finished|heard|dreamed|dreamt|helped|thanked)\\b`,
+  "i",
+);
+// These also start plans ("I had a call at 5"), so only with a day that is
+// already here and no clock time.
+const HAPPENED_TODAY = new RegExp(
+  `^${WHEN_FIRST}${WHO}(?:had|was|were|found|made|bought|called|gave|took)\\b`,
+  "i",
+);
+const TODAY_OR_BEFORE =
+  /\b(?:today|yesterday|earlier|last\s+night|this\s+(?:morning|afternoon))\b/i;
+const CLOCK_TIME =
+  /\bat\s+\d|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\d:\d{2}|\b(?:noon|midday|midnight)\b/i;
+// Something still to do, or a day to come, anywhere in the text.
+const STILL_TO_DO =
+  /\b(?:remind|remember\s+to|forg[eo]t\s+to|needs?|have\s+to|has\s+to|had\s+to|got\s+to|gotta|must|should|(?:going|supposed|meant|about)\s+to|due|deadline|to-?do|tomorrow|tmrw|next)\b/i;
+// "I met Sam today, send him the photos": a task joined on.
+const THEN_A_TASK = new RegExp(
+  `(?:[,;:\\-–]|\\b(?:and|so|then))\\s+(?:then\\s+)?${words(TASK_VERBS).source}`,
+  "i",
+);
+
+function isReflection(text: string): boolean {
+  if (WHY_I.test(text)) return true;
+  if (STILL_TO_DO.test(text) || THEN_A_TASK.test(text)) return false;
+  return (
+    HAPPENED.test(text) ||
+    (HAPPENED_TODAY.test(text) &&
+      TODAY_OR_BEFORE.test(text) &&
+      !CLOCK_TIME.test(text))
+  );
+}
+
 const capitalise = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 export type RoutedItemType = "task" | "location" | "thought" | "unknown";
+
+/** What the item would be as a task: its shortened title and the details. */
+export interface TaskReading {
+  title: string;
+  deadline: string | null;
+  recurrence: string | null;
+  priority: 1 | 2 | 3 | 4 | null;
+  estimateMinutes: number | null;
+  category: string | null;
+}
 
 export interface RoutedItem {
   type: RoutedItemType;
@@ -285,6 +352,29 @@ export interface RoutedItem {
   estimateMinutes?: number | null;
   /** One of the user's categories, from a "#tag". */
   category?: string | null;
+  /**
+   * This item's own words as they were captured. `title` can be shorter (a
+   * date or a thing's name taken out), so changing the space starts here:
+   * see capture-destination.ts.
+   */
+  sourceText?: string;
+  taskReading?: TaskReading;
+  /** What was changed by hand in Review. */
+  edited?: CaptureEdits;
+}
+
+export interface CaptureEdits {
+  /** The title, in Do, Think or Inbox. */
+  words?: string;
+  /** The thing and its place, in Remember. */
+  place?: PlaceReading;
+  deadline?: string | null;
+}
+
+/** What is kept, and where. */
+export interface PlaceReading {
+  name: string;
+  place: string;
 }
 
 export function destinationToId(
@@ -322,6 +412,77 @@ function routedItem(
   };
 }
 
+function toTaskReading(parsed: ParsedTaskText): TaskReading {
+  return {
+    title: parsed.title,
+    deadline: parsed.deadline ? parsed.deadline.toISOString() : null,
+    recurrence: parsed.recurrence,
+    priority: parsed.priority,
+    estimateMinutes: parsed.estimateMinutes,
+    category: parsed.category,
+  };
+}
+
+/** "I left my keys in the drawer". */
+function readPutAway(text: string): PlaceReading | null {
+  const match = text.match(PUT_AWAY);
+  if (!match) return null;
+  const [, rawItem, prep, rawPlace] = match;
+  const inOnAt = /^(?:in|on|at)$/i.test(prep);
+  return {
+    name: /^(?:it|them)$/i.test(rawItem) ? "Item" : capitalise(rawItem),
+    place: inOnAt ? rawPlace.replace(ARTICLE, "") : `${prep} ${rawPlace}`,
+  };
+}
+
+/** "The spare key is under the flowerpot". */
+function readBeside(text: string): PlaceReading | null {
+  const match = text.match(IS_BESIDE);
+  if (!match) return null;
+  const [, rawThing, place] = match;
+  const thing = rawThing.replace(ARTICLE, "");
+  // "Check the cat is inside the house" is something to do; "iron is under
+  // the sink" isn't, though "iron" can be a verb.
+  const instructs =
+    /\s/.test(rawThing) && TASK_VERB_RE.test(stripLeadIn(rawThing));
+  if (
+    instructs ||
+    // "in the box that is under the stairs": the first place wins.
+    LOCATION_RE.test(rawThing) ||
+    NOT_AN_ITEM.test(thing) ||
+    ASKS_OR_WONDERS.test(rawThing) ||
+    THOUGHT_RE.test(rawThing) ||
+    NOT_A_PLACE.test(place)
+  )
+    return null;
+  return { name: capitalise(thing), place };
+}
+
+/** "My keys are in the drawer". */
+function readKeptIn(text: string): PlaceReading | null {
+  const beside = readBeside(text);
+  if (beside) return beside;
+  const match = text.match(LOCATION_RE);
+  if (!match) return null;
+  const at = match.index ?? 0;
+  const thing = text.slice(0, at).trim().replace(ARTICLE, "");
+  if (NOT_AN_ITEM.test(thing)) return null;
+  // "Put it on the shelf" doesn't say what "it" is.
+  if (!thing) return { name: "Item", place: text };
+  // Everything after the first match: a place can say where it is itself
+  // ("in the box that is in the hall").
+  const place = text
+    .slice(at + match[0].length)
+    .trim()
+    .replace(ARTICLE, "");
+  return { name: capitalise(thing), place: place || text };
+}
+
+/** The thing and its place, when the words say both. */
+export function readPlace(text: string): PlaceReading | null {
+  return readPutAway(text.trim()) ?? readKeptIn(text.trim());
+}
+
 // ─── Main router ────────────────────────────────────────────────────────────
 
 export async function routeCapture(
@@ -341,75 +502,52 @@ export async function routeCapture(
     return routedSegments.flat();
   }
 
+  const sourceText = text.trim();
+  // Task details, read once: a date means "the dentist is at 3pm" is an
+  // appointment, not where something is kept.
+  const parsing = parseTaskText(text, {
+    categories: userSettings?.do_categories ?? DEFAULT_DO_CATEGORIES,
+  });
+
   // 1. Location
-  const putAway = text.trim().match(PUT_AWAY);
+  const putAway = readPutAway(sourceText);
   if (putAway) {
-    const [, rawItem, prep, rawPlace] = putAway;
-    const inOnAt = /^(?:in|on|at)$/i.test(prep);
+    // Sorting this needs no dates, so it still works when the date parser
+    // can't load (offline).
+    const parsed = await parsing.catch(() => null);
     results.push(
       routedItem({
         type: "location",
-        title: inOnAt ? rawPlace.replace(ARTICLE, "") : `${prep} ${rawPlace}`,
+        title: putAway.place,
         destination: "Remember → Locations",
         destinationId: "locations",
-        item_name: /^(?:it|them)$/i.test(rawItem)
-          ? "Item"
-          : capitalise(rawItem),
+        item_name: putAway.name,
         confidence: 0.86,
         reason: "location_put_away",
+        sourceText,
+        taskReading: parsed ? toTaskReading(parsed) : undefined,
       }),
     );
     return results;
   }
 
-  // Task details, read once: a date means "the dentist is at 3pm" is an
-  // appointment, not where something is kept.
-  const parsed = await parseTaskText(text, {
-    categories: userSettings?.do_categories ?? DEFAULT_DO_CATEGORIES,
-  });
+  const parsed = await parsing;
+  const taskReading = toTaskReading(parsed);
 
-  const matchedLocKw = lower.match(LOCATION_RE)?.[0];
-  const splitRegex = matchedLocKw
-    ? LOCATION_SPLIT.get(matchedLocKw)
-    : undefined;
-  const locationItem = splitRegex ? text.split(splitRegex)[0].trim() : "";
-  if (
-    splitRegex &&
-    !parsed.deadline &&
-    !parsed.recurrence &&
-    !NOT_AN_ITEM.test(locationItem.replace(ARTICLE, ""))
-  ) {
-    let itemName = "Item";
-    let locationText = text;
-
-    const parts = text.split(splitRegex);
-
-    if (parts.length > 1 && parts[0].trim().length > 0) {
-      let rawItem = parts[0].trim();
-      rawItem = rawItem.replace(
-        /^(my|the|our|his|her|their|a|an|your)\s+/i,
-        "",
-      );
-      if (rawItem.length > 0) {
-        itemName = rawItem.charAt(0).toUpperCase() + rawItem.slice(1);
-      }
-
-      let rawLoc = parts[1].trim();
-      rawLoc = rawLoc.replace(/^(my|the|our|his|her|their|a|an|your)\s+/i, "");
-      if (rawLoc.length > 0) {
-        locationText = rawLoc;
-      }
-    }
-
+  const kept =
+    parsed.deadline || parsed.recurrence ? null : readKeptIn(sourceText);
+  if (kept) {
     results.push(
       routedItem({
         type: "location",
-        title: locationText,
+        title: kept.place,
         destination: "Remember → Locations",
         destinationId: "locations",
-        item_name: itemName,
+        item_name: kept.name,
         confidence: 0.86,
         reason: "location_keyword",
+        sourceText,
+        taskReading,
       }),
     );
     return results;
@@ -420,11 +558,35 @@ export async function routeCapture(
     results.push(
       routedItem({
         type: "thought",
-        title: text,
+        title: sourceText,
         destination: "Think",
         destinationId: "think",
+        sourceText,
+        taskReading,
         confidence: 0.84,
         reason: "thought_label",
+      }),
+    );
+    return results;
+  }
+
+  // A reflection that mentions a time. A priority or #tag is typed on
+  // purpose, so that still makes it a task.
+  if (
+    parsed.priority === null &&
+    parsed.category === null &&
+    isReflection(sourceText)
+  ) {
+    results.push(
+      routedItem({
+        type: "thought",
+        title: sourceText,
+        destination: "Think",
+        destinationId: "think",
+        sourceText,
+        taskReading,
+        confidence: 0.78,
+        reason: "thought_reflection",
       }),
     );
     return results;
@@ -448,15 +610,12 @@ export async function routeCapture(
   if (soundsLikeTask || hasDetail) {
     results.push(
       routedItem({
+        ...taskReading,
         type: "task",
-        title: parsed.title || text,
         destination: "Do",
         destinationId: "do",
-        deadline: parsed.deadline ? parsed.deadline.toISOString() : null,
-        recurrence: parsed.recurrence,
-        priority: parsed.priority,
-        estimateMinutes: parsed.estimateMinutes,
-        category: parsed.category,
+        sourceText,
+        taskReading,
         confidence: parsed.deadline || parsed.recurrence ? 0.9 : 0.82,
         reason: parsed.deadline
           ? "task_keyword_with_date"
@@ -475,9 +634,11 @@ export async function routeCapture(
     results.push(
       routedItem({
         type: "thought",
-        title: text,
+        title: sourceText,
         destination: "Think",
         destinationId: "think",
+        sourceText,
+        taskReading,
         confidence: 0.78,
         reason: "thought_keyword",
       }),
@@ -489,7 +650,9 @@ export async function routeCapture(
   results.push(
     routedItem({
       type: "unknown",
-      title: text,
+      title: sourceText,
+      sourceText,
+      taskReading,
       destination: "Inbox",
       destinationId: "inbox",
       confidence: 0.45,

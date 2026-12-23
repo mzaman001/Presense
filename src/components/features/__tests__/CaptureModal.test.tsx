@@ -241,6 +241,90 @@ describe("CaptureModal — one-tap capture with a live preview", () => {
     expect(fromMock).not.toHaveBeenCalledWith("items");
   });
 
+  it("saves every word when the space is changed, as the preview showed", async () => {
+    render(<CaptureModal />);
+    const input = typeCapture("My old postcards are in the red box");
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "Remember" })).toBeChecked(),
+    );
+    expect(screen.getByText("Old postcards")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Think" }));
+    expect(screen.queryByText("Old postcards")).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+    expect(fromMock).toHaveBeenCalledWith("threads");
+    expect(insertMock.mock.calls[0][0]).toMatchObject({
+      title: "My old postcards are in the red box",
+      entries: [
+        expect.objectContaining({
+          text: "My old postcards are in the red box",
+        }),
+      ],
+    });
+  });
+
+  it("previews the thing's name it will save when Remember is picked", async () => {
+    render(<CaptureModal />);
+    const input = typeCapture("Buy oat milk");
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "Do" })).toBeChecked(),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Remember" }));
+    // Once on the row; the typed line repeats it invisibly.
+    expect(
+      screen.getAllByText("Buy oat milk", { selector: ".panel-row *" }),
+    ).toHaveLength(1);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+    expect(insertMock.mock.calls[0][0]).toMatchObject({
+      item_name: "Buy oat milk",
+      location_text: "Buy oat milk",
+    });
+  });
+
+  it("shows the full words in Review when the space changes, and keeps edits", async () => {
+    render(<CaptureModal />);
+    typeCapture("Call Mum about the trip tonight");
+    fireEvent.click(screen.getByRole("button", { name: "Review first" }));
+    const title = await screen.findByRole("textbox", { name: "Title" });
+    expect(title).toHaveValue("Call Mum about the trip");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Think" }));
+    expect(title).toHaveValue("Call Mum about the trip tonight");
+    fireEvent.click(screen.getByRole("radio", { name: "Do" }));
+    expect(title).toHaveValue("Call Mum about the trip");
+
+    fireEvent.change(title, { target: { value: "Ring Mum" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Think" }));
+    expect(title).toHaveValue("Ring Mum");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+    expect(insertMock.mock.calls[0][0]).toMatchObject({ title: "Ring Mum" });
+  });
+
+  it("still shows a task's repeat and priority when it goes to Inbox with them", async () => {
+    render(<CaptureModal />);
+    typeCapture("Water the plants every day p1");
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "Do" })).toBeChecked(),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Inbox" }));
+    expect(screen.getByText("Priority")).toBeInTheDocument();
+    expect(screen.getByText("Every day")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Inbox" }));
+    await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+    expect(insertMock.mock.calls[0][0]).toMatchObject({
+      title: "Water the plants every day p1",
+      status: "inbox",
+      recurrence: "FREQ=DAILY",
+      priority: 1,
+    });
+  });
+
   it("switches the space with Alt+1…4 from the text field", async () => {
     render(<CaptureModal />);
     const input = typeCapture("Buy milk");

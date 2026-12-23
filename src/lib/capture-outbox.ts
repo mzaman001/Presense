@@ -120,7 +120,7 @@ export function rowsForCapture(
         row: {
           id,
           user_id: userId,
-          item_name: item.item_name || item.title.split(" ")[0] || "Item",
+          item_name: item.item_name || item.title || "Item",
           location_text: item.title,
           created_at: createdAt,
         },
