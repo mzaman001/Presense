@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { BrandMark } from "@/components/ui/BrandMark";
 import { applyDocumentTheme, type ColorMode } from "@/lib/theme";
 import {
   CAPACITY_CHOICES,
@@ -29,23 +28,42 @@ export interface OnboardingInitial {
 
 interface OnboardingWizardProps {
   initial: OnboardingInitial;
+  /** The scene behind the questions, drawn on the server. */
+  children?: React.ReactNode;
 }
 
 // 1 Welcome · 2 Name · 3 Look · 4 Morning planning · 5 Evening review ·
 // 6 Daily capacity · 7 First plan
 const LAST_STEP = 7;
 
-const THEMES: { value: ColorMode; label: string; hint: string }[] = [
-  { value: "light", label: "Light", hint: "Warm, like sunrise" },
-  { value: "dark", label: "Dark", hint: "Soft, like sunset" },
-  { value: "system", label: "System", hint: "Matches your device" },
+// The sky each screen is in: every answer brings the day on, and lifts the
+// sun once more (--up in ui/daybreak.css).
+const SKIES = [
+  "dawn",
+  "rose",
+  "rose",
+  "morning",
+  "morning",
+  "day",
+  "day",
+] as const;
+
+const THEMES: { value: ColorMode; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
 ];
+
+// The hours people usually choose; any other time goes in the field below.
+const MORNINGS = ["07:00", "08:00", "09:00", "10:00"];
+const EVENINGS = ["17:00", "18:00", "19:00", "21:00"];
 
 const primary = buttonVariants({
   variant: "primary",
-  className: "onb-cta w-full sm:w-auto sm:min-w-44",
+  size: null,
+  className: "onb-cta gap-2 font-medium",
 });
-const ghost = buttonVariants({ variant: "ghost" });
+const ghost = buttonVariants({ variant: "ghost", size: "panel" });
 
 /** Show a colour mode on the page now, and on the next load before hydration. */
 function applyMode(mode: ColorMode) {
@@ -63,7 +81,7 @@ function applyMode(mode: ColorMode) {
   }
 }
 
-export function OnboardingWizard({ initial }: OnboardingWizardProps) {
+export function OnboardingWizard({ initial, children }: OnboardingWizardProps) {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -74,6 +92,7 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
   const [evening, setEvening] = useState(initial.evening);
   const [capacity, setCapacity] = useState(initial.capacityMinutes);
 
+  const pageRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstName = name.trim().split(/\s+/)[0] ?? "";
 
@@ -92,6 +111,23 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
     if (step === 3) applyMode(colorMode);
     // Step changes only; colorMode changes apply in onChange.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  // The sun stops below the words, however long they run on this screen.
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    const form = headingRef.current?.closest("form");
+    if (!page || !form) return;
+    const measure = () =>
+      page.style.setProperty(
+        "--words",
+        `${Math.round(form.offsetTop + form.offsetHeight)}px`,
+      );
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(form);
+    return () => watch.disconnect();
   }, [step]);
 
   // Funnel: which screen each new account reaches (and so where people
@@ -196,7 +232,7 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
   );
 
   const heading = (text: React.ReactNode, sub?: React.ReactNode) => (
-    <div className="space-y-3">
+    <>
       <h1
         ref={headingRef}
         id="onb-heading"
@@ -206,50 +242,42 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
         {text}
       </h1>
       {sub && <p className="onb-sub">{sub}</p>}
-    </div>
+    </>
   );
 
   return (
-    <div className="onb-shell">
-      <header className="onb-header">
-        <div className="flex h-10 items-center">
-          {step > 1 ? (
-            <button
-              type="button"
-              onClick={() => goTo(step - 1)}
-              disabled={saving}
-              className={`${ghost} -ml-3 gap-1.5`}
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" /> Back
-            </button>
-          ) : (
-            <span className="flex items-center gap-2 text-[var(--text-1)]">
-              <BrandMark size={22} />
-              <span className="font-heading text-[length:var(--text-title-sm)] font-semibold tracking-tight text-[var(--text-1)]">
-                Presense
-              </span>
-            </span>
-          )}
-        </div>
-        {step > 1 && (
-          <div
-            role="progressbar"
-            aria-label="Setup progress"
-            aria-valuemin={1}
-            aria-valuemax={LAST_STEP - 1}
-            aria-valuenow={step - 1}
-            aria-valuetext={`Step ${step - 1} of ${LAST_STEP - 1}`}
-            className="onb-progress"
-          >
-            <span
-              className="onb-progress-fill"
-              style={{ transform: `scaleX(${(step - 1) / (LAST_STEP - 1)})` }}
-            />
-          </div>
-        )}
-      </header>
-
+    <div
+      ref={pageRef}
+      // Dawn is dark whatever the theme, so its words are the dark theme's.
+      className={step === 1 ? "daybreak-page sunset" : "daybreak-page"}
+      data-sky={SKIES[step - 1]}
+      style={{ "--up": step - 1 } as React.CSSProperties}
+    >
+      {children}
+      {step > 1 && (
+        <button
+          type="button"
+          onClick={() => goTo(step - 1)}
+          disabled={saving}
+          className={`${ghost} onb-back`}
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" /> Back
+        </button>
+      )}
       <main className="onb-main">
+        <div
+          role="progressbar"
+          aria-label="Setup progress"
+          aria-valuemin={1}
+          aria-valuemax={LAST_STEP}
+          aria-valuenow={step}
+          aria-valuetext={`Step ${step} of ${LAST_STEP}`}
+          className="onb-dots"
+        >
+          {SKIES.map((_, i) => (
+            <i key={i} data-on={i < step || undefined} />
+          ))}
+        </div>
         <form
           key={step}
           onSubmit={handleNext}
@@ -260,14 +288,9 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
           {step === 1 && (
             <>
               {heading(
-                <>
-                  Clear your head.
-                  <br />
-                  <span className="text-[var(--accent-text)]">Get going.</span>
-                </>,
+                "Clear your head.",
                 "Get everything out of your head, pick what fits today, and actually start.",
               )}
-              <WelcomeLoop />
               <div className="onb-actions">
                 <button type="submit" className={primary}>
                   Get started
@@ -290,7 +313,7 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
                 placeholder="Your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="onb-input"
+                className="onb-input onb-answer"
               />
               <div className="onb-actions">
                 <button
@@ -313,10 +336,10 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
               <div
                 role="radiogroup"
                 aria-labelledby="onb-heading"
-                className="grid grid-cols-3 gap-2.5 sm:gap-3"
+                className="onb-answer onb-themes"
               >
                 {THEMES.map((t) => (
-                  <label key={t.value} className="onb-choice onb-theme">
+                  <label key={t.value} className="onb-theme">
                     <input
                       type="radio"
                       name="color_mode"
@@ -329,19 +352,11 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
                       }}
                       className="sr-only"
                     />
-                    <span
-                      aria-hidden="true"
-                      className={`onb-swatch onb-swatch-${t.value}`}
-                    >
-                      <span className="onb-swatch-line" />
-                      <span className="onb-swatch-line onb-swatch-line-short" />
+                    <span aria-hidden="true" className="onb-swatch">
+                      {t.value !== "dark" && <i data-look="light" />}
+                      {t.value !== "light" && <i data-look="dark" />}
                     </span>
-                    <span className="text-[length:var(--text-body)] font-medium text-[var(--text-1)]">
-                      {t.label}
-                    </span>
-                    <span className="hidden text-[length:var(--text-meta)] text-[var(--text-3)] sm:block">
-                      {t.hint}
-                    </span>
+                    {t.label}
                   </label>
                 ))}
               </div>
@@ -359,7 +374,11 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
                 `When do you like to plan your day${firstName ? `, ${firstName}` : ""}?`,
                 "Morning planning opens then. Two minutes to decide what today holds.",
               )}
-              <TimeField value={morning} onChange={setMorning} />
+              <TimeChoice
+                times={MORNINGS}
+                value={morning}
+                onChange={setMorning}
+              />
               <div className="onb-actions">
                 <button
                   type="submit"
@@ -378,7 +397,11 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
                 "When do you usually call it a day?",
                 "Your Evening review opens then, to close the day and rest.",
               )}
-              <TimeField value={evening} onChange={setEvening} />
+              <TimeChoice
+                times={EVENINGS}
+                value={evening}
+                onChange={setEvening}
+              />
               <div className="onb-actions">
                 <button
                   type="submit"
@@ -400,23 +423,17 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
               <div
                 role="radiogroup"
                 aria-labelledby="onb-heading"
-                className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
+                className="onb-answer onb-pills"
               >
                 {CAPACITY_CHOICES.map((minutes) => (
-                  <label key={minutes} className="onb-choice onb-chip">
-                    <input
-                      type="radio"
-                      name="capacity"
-                      value={minutes}
-                      checked={capacity === minutes}
-                      data-autofocus={capacity === minutes || undefined}
-                      onChange={() => setCapacity(minutes)}
-                      className="sr-only"
-                    />
-                    <span className="font-heading text-[length:var(--text-title-lg)] leading-none text-[var(--text-1)] tabular-nums">
-                      {minutes / 60}h
-                    </span>
-                  </label>
+                  <Pill
+                    key={minutes}
+                    name="capacity"
+                    checked={capacity === minutes}
+                    onChoose={() => setCapacity(minutes)}
+                  >
+                    {minutes / 60}h
+                  </Pill>
                 ))}
               </div>
               <div className="onb-actions">
@@ -433,20 +450,20 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
                 `You're ready${firstName ? `, ${firstName}` : ""}. Let's plan your first day.`,
                 "Empty your head, pick what fits today, and start on one thing. It takes about two minutes.",
               )}
-              <ul className="onb-summary">
-                <li>
-                  <span>Morning planning</span>
-                  <span>{formatClock(morning)}</span>
-                </li>
-                <li>
-                  <span>Evening review</span>
-                  <span>{formatClock(evening)}</span>
-                </li>
-                <li>
-                  <span>Daily capacity</span>
-                  <span>{capacity / 60}h</span>
-                </li>
-              </ul>
+              <dl className="onb-answer onb-summary">
+                <div>
+                  <dt>Plan at</dt>
+                  <dd>{formatClock(morning)}</dd>
+                </div>
+                <div>
+                  <dt>Review at</dt>
+                  <dd>{formatClock(evening)}</dd>
+                </div>
+                <div>
+                  <dt>Time a day</dt>
+                  <dd>{capacity / 60}h</dd>
+                </div>
+              </dl>
               <div className="onb-actions">
                 <button
                   type="button"
@@ -461,7 +478,7 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
                   type="button"
                   disabled={saving}
                   onClick={() => void finish(false)}
-                  className={`${ghost} w-full text-[var(--text-3)] sm:w-auto`}
+                  className={`${ghost} text-[var(--text-1)]`}
                 >
                   Skip for now
                 </button>
@@ -474,57 +491,70 @@ export function OnboardingWizard({ initial }: OnboardingWizardProps) {
   );
 }
 
-function TimeField({
+function Pill({
+  name,
+  checked,
+  onChoose,
+  children,
+}: {
+  name: string;
+  checked: boolean;
+  onChoose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="onb-pill">
+      <input
+        type="radio"
+        name={name}
+        checked={checked}
+        data-autofocus={checked || undefined}
+        onChange={onChoose}
+        className="sr-only"
+      />
+      {children}
+    </label>
+  );
+}
+
+/** The usual hours to tap, and a field for any other time. */
+function TimeChoice({
+  times,
   value,
   onChange,
 }: {
+  times: string[];
   value: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <input
-      type="time"
-      data-autofocus
-      aria-labelledby="onb-heading"
-      required
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="onb-input onb-time"
-    />
-  );
-}
-
-/**
- * The loop in one small, looping picture: a few thoughts land, the day fills
- * to what fits, and Start lights up. CSS only (no JS, no images); under
- * reduced motion it shows the finished picture.
- */
-function WelcomeLoop() {
-  const thoughts = ["Call the dentist", "Finish the report", "Buy a gift"];
-  return (
-    <div aria-hidden="true" className="onb-loop">
-      <p className="onb-loop-label">What&apos;s on your mind?</p>
-      <ul className="space-y-2">
-        {thoughts.map((t, i) => (
-          <li
-            key={t}
-            className="onb-loop-item"
-            style={{ animationDelay: `${0.3 + i * 0.45}s` }}
+    <div className="onb-answer">
+      <div
+        role="radiogroup"
+        aria-labelledby="onb-heading"
+        className="onb-pills"
+      >
+        {times.map((time) => (
+          <Pill
+            key={time}
+            name="time"
+            checked={value === time}
+            onChoose={() => onChange(time)}
           >
-            <span className="onb-loop-dot" />
-            {t}
-          </li>
+            {formatClock(time)}
+          </Pill>
         ))}
-      </ul>
-      <div className="onb-loop-bar">
-        <span className="onb-loop-bar-fill" />
       </div>
-      <div className="flex items-center justify-between">
-        <span className="text-[length:var(--text-meta)] text-[var(--text-3)]">
-          Fits your day
-        </span>
-        <span className="onb-loop-start">Start</span>
-      </div>
+      <label className="onb-other">
+        Or pick a time
+        <input
+          type="time"
+          required
+          data-autofocus={!times.includes(value) || undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </label>
     </div>
   );
 }

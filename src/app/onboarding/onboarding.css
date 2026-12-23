@@ -1,0 +1,307 @@
+/* One question per screen, in the sky of ui/Daybreak. Motion is CSS only:
+   onboarding ships without framer-motion. */
+@layer components {
+  .onb-back {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    left: 10px;
+    z-index: 1;
+    border-radius: var(--radius-full);
+    color: var(--text-1);
+  }
+  .onb-main {
+    display: flex;
+    width: 100%;
+    max-width: 38rem;
+    flex-direction: column;
+    align-items: center;
+    padding: calc(
+        env(safe-area-inset-top, 0px) + clamp(24px, 20dvh - 115px, 200px)
+      )
+      22px 28px;
+  }
+  .onb-dots {
+    display: flex;
+    gap: 9px;
+    margin-bottom: 14px;
+  }
+  .onb-dots i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--text-1);
+    transition: background-color 400ms var(--ease-out);
+  }
+  .onb-dots i[data-on] {
+    background: var(--text-1);
+  }
+  .onb-step {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+  }
+  .onb-step > * {
+    animation: onb-in 420ms var(--ease-out) backwards;
+  }
+  .onb-step > :nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .onb-step > :nth-child(n + 3) {
+    animation-delay: 120ms;
+  }
+  /* The first words are there with the page: fading them in delays LCP. */
+  [data-sky="dawn"] .onb-step > * {
+    animation: none;
+  }
+  /* Night to morning: wait until the sky is light enough to read on. */
+  :root[data-mode="light"] [data-sky="rose"] .onb-step > * {
+    animation-delay: 200ms;
+  }
+  @keyframes onb-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  .onb-title {
+    font-family: var(--font-heading);
+    font-size: clamp(1.875rem, 1.35rem + 2.3vw, 2.875rem);
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    outline: none;
+  }
+  .onb-sub {
+    max-width: 25rem;
+    margin-top: 10px;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+  .onb-answer {
+    width: 100%;
+    max-width: 26rem;
+    margin-top: 22px;
+  }
+  .onb-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin-top: 22px;
+  }
+  .onb-cta {
+    height: 50px;
+    min-width: 220px;
+    border-radius: var(--radius-full);
+    font-size: var(--text-body-lg);
+  }
+
+  /* Little height: both buttons on one row leave the sun its room. */
+  @media (max-height: 720px) {
+    .onb-actions {
+      flex-direction: row;
+      margin-top: 16px;
+    }
+    .onb-actions > .onb-cta:not(:only-child) {
+      min-width: 160px;
+    }
+    .onb-answer {
+      margin-top: 16px;
+    }
+  }
+
+  /* The name, written straight onto the sky. */
+  .onb-input {
+    width: 100%;
+    border: 0;
+    border-bottom: 1.5px solid
+      color-mix(in srgb, var(--text-1) 55%, transparent);
+    background: transparent;
+    padding: 6px 2px 10px;
+    font-family: var(--font-heading);
+    font-size: 1.75rem;
+    text-align: center;
+    color: var(--text-1);
+    outline: none;
+    transition: border-color var(--dur-base) var(--ease-out);
+  }
+  .onb-input::placeholder {
+    color: var(--text-2);
+    opacity: 1;
+  }
+  .onb-input:focus-visible {
+    border-bottom-color: var(--text-1);
+    box-shadow: 0 1px 0 var(--text-1);
+  }
+
+  /* Answers to pick: native radios, so arrow keys and screen readers work
+     without script. */
+  .onb-pills {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .onb-pill,
+  .onb-other {
+    display: flex;
+    min-height: 46px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--bg-base) 72%, transparent);
+    font-size: var(--text-body);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--text-1);
+  }
+  .onb-pill {
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      transform 160ms var(--ease-out);
+  }
+  @media (hover: hover) {
+    .onb-pill:not(:has(input:checked)):hover {
+      background: var(--bg-base);
+    }
+  }
+  .onb-pill:active,
+  .onb-theme:active .onb-swatch {
+    transform: scale(0.97);
+  }
+  .onb-pill:has(input:checked) {
+    background: var(--text-1);
+    font-weight: var(--weight-semibold);
+    color: var(--bg-base);
+  }
+  .onb-pill:has(input:focus-visible),
+  .onb-other:focus-within {
+    outline: 2px solid var(--text-1);
+    outline-offset: 3px;
+  }
+  .onb-other {
+    width: fit-content;
+    gap: 6px;
+    margin: 10px auto 0;
+    padding-inline: 18px 12px;
+  }
+  .onb-other input {
+    min-height: 44px;
+    background: transparent;
+    color: var(--text-1);
+    outline: none;
+    color-scheme: dark;
+  }
+  :root[data-mode="light"] .onb-other input {
+    color-scheme: light;
+  }
+
+  /* Theme previews keep their own colours whatever mode the page is in. */
+  .onb-themes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .onb-theme {
+    cursor: pointer;
+    font-size: var(--text-body);
+    color: var(--text-1);
+  }
+  .onb-theme:has(input:checked) {
+    font-weight: var(--weight-semibold);
+  }
+  .onb-swatch {
+    position: relative;
+    display: block;
+    height: 84px;
+    margin-bottom: 8px;
+    overflow: hidden;
+    border-radius: 18px;
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+    transition:
+      outline-color var(--dur-fast) var(--ease-out),
+      transform 160ms var(--ease-out);
+  }
+  .onb-theme > input:checked + .onb-swatch {
+    outline-color: var(--text-1);
+  }
+  .onb-theme > input:focus-visible + .onb-swatch {
+    outline-width: 3px;
+    outline-color: var(--text-1);
+  }
+  .onb-swatch > i {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(var(--top), var(--low));
+  }
+  .onb-swatch > [data-look="light"] {
+    --top: #c9d8dc;
+    --low: #f8efdf;
+    --sun: #dc7d3c;
+    --hill: #7a8a88;
+  }
+  .onb-swatch > [data-look="dark"] {
+    --top: #0b0e1c;
+    --low: #34304f;
+    --sun: #f4e8d2;
+    --hill: #14142a;
+  }
+  /* System shows both, the day and the night side of one hill. */
+  .onb-swatch > i + i {
+    clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+  }
+  .onb-swatch > i::before {
+    content: "";
+    position: absolute;
+    top: 20px;
+    left: calc(50% - 11px);
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--sun);
+  }
+  .onb-swatch > i:not(:only-child)::before {
+    left: 16%;
+  }
+  .onb-swatch > i + i::before {
+    left: calc(84% - 22px);
+  }
+  .onb-swatch > i::after {
+    content: "";
+    position: absolute;
+    inset: 56px -10% -30px;
+    border-radius: 50% 60% 0 0 / 60% 40% 0 0;
+    background: var(--hill);
+  }
+
+  /* What was chosen, on one line of three. */
+  .onb-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--bg-base) 72%, transparent);
+    padding-block: 12px;
+  }
+  .onb-summary > div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    padding-inline: 6px;
+  }
+  .onb-summary > div + div {
+    border-left: 1px solid color-mix(in srgb, var(--text-1) 16%, transparent);
+  }
+  .onb-summary dt {
+    font-size: var(--text-ui);
+    color: var(--text-2);
+  }
+  .onb-summary dd {
+    font-family: var(--font-heading);
+    font-size: 1.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+}

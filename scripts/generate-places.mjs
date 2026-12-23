@@ -9,27 +9,7 @@
 // hill, behind its edge, so it grows out of the ground.
 
 import fs from "node:fs";
-import { groundOf, ridgePath, ridgesOf } from "./hills.mjs";
-
-const round = (v) => +v.toFixed(1);
-
-const pine = (x, y, h) => {
-  const k = (v) => round(v * h);
-  return (
-    `M${round(x)} ${round(y - h)}l${k(0.15)} ${k(0.32)}h${k(-0.06)}` +
-    `l${k(0.15)} ${k(0.3)}h${k(-0.07)}l${k(0.16)} ${k(0.38)}h${k(-0.66)}` +
-    `l${k(0.16)} ${k(-0.38)}h${k(-0.07)}l${k(0.15)} ${k(-0.3)}h${k(-0.06)}z`
-  );
-};
-const wood = (at, a, b, count, height) =>
-  Array.from({ length: count }, (_, i) => {
-    const x = a + ((b - a) * (i + 0.5 + Math.sin(i * 7.3) * 0.3)) / count;
-    return pine(
-      x,
-      at(x) + 7,
-      height * (0.62 + 0.38 * Math.abs(Math.sin(i * 2.4 + a))),
-    );
-  }).join("");
+import { groundOf, ridgePath, ridgesOf, wood } from "./hills.mjs";
 
 /** Where the ground is highest between two points. */
 const topOf = (at, from, to) => {

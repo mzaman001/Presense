@@ -112,11 +112,13 @@ export default async function RootLayout({
               try {
                 var html = document.documentElement;
                 var isLogin = window.location.pathname.startsWith('/login');
+                // Before there is an app to match, follow the device.
+                var isFirstVisit = isLogin || window.location.pathname.startsWith('/onboarding');
                 var rawTheme = isLogin ? 'warm' : (localStorage.getItem('presense_theme') || 'warm');
                 var theme = (rawTheme === 'orange' || rawTheme === 'wahala' || rawTheme === 'sunset') ? 'warm' : 
                             (rawTheme === 'blue' || rawTheme === 'midnight' || rawTheme === 'navy') ? 'navy' :
                             (rawTheme === 'forest' || rawTheme === 'meadow') ? 'forest' : rawTheme;
-                var mode = isLogin ? 'dark' : (localStorage.getItem('presense_color_mode') || 'dark');
+                var mode = localStorage.getItem('presense_color_mode') || (isFirstVisit ? 'system' : 'dark');
                 var reduceMotion = localStorage.getItem('presense_reduce_motion') === 'true';
                 var isLight = mode === 'light' || (mode === 'system' && !window.matchMedia('(prefers-color-scheme: dark)').matches);
                 var resolvedMode = isLight ? 'light' : 'dark';

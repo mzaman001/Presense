@@ -1,0 +1,227 @@
+/* Loaded by /login and /onboarding only: no other page draws this scene. */
+@layer components {
+  /* The page around the scene. It says how far the day has come (data-sky),
+     how many times the sun has been lifted (--up) and where its words end
+     (--words, a last guard that keeps the sun out of them). */
+  .daybreak-page {
+    /* @theme's --color-text-1 is worked out on :root, so .sunset can't
+       change it from here. */
+    --color-text-1: var(--text-1);
+    --sun-d: clamp(54px, 10dvh, 120px);
+    /* The first lift clears the horizon in one go, so the sun is never left
+       cut in an odd place; each one after adds --climb. In suns. */
+    --climb: 0.24;
+    --rise: calc(
+      min(var(--up, 0), 1) * 0.64 + max(var(--up, 0) - 1, 0) * var(--climb)
+    );
+    /* From the bottom of the screen up to the level horizon. */
+    --ground: clamp(104px, 20dvh, 260px);
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+    align-items: center;
+    background: var(--bg-base);
+    color: var(--text-1);
+    text-align: center;
+  }
+  .daybreak {
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+    background: var(--bg-base);
+  }
+  .daybreak-sky,
+  .daybreak-land {
+    position: absolute;
+    inset: 0;
+    /* Quick at first: the words change colour at once, and need their sky. */
+    transition: opacity 900ms var(--ease-out);
+  }
+  .daybreak-sky {
+    background: linear-gradient(
+      var(--sky-top),
+      var(--sky-mid) 58%,
+      var(--sky-low) 90%
+    );
+  }
+  .daybreak-sky .land-stars {
+    display: block;
+    width: 100%;
+    height: 240px;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    opacity: 0.5;
+  }
+
+  /* === THE SKIES ===
+     Dawn is the same in both modes: it is still dark out. */
+  [data-of="dawn"] {
+    --sky-top: #1b2148;
+    --sky-mid: #5a4272;
+    --sky-low: #e58d6b;
+    --sky-haze: #75506f;
+    --sky-ink: #171228;
+  }
+  [data-of="rose"] {
+    --sky-top: #241f42;
+    --sky-mid: #593a58;
+    --sky-low: #bf6f5a;
+    --sky-haze: #80505f;
+    --sky-ink: #150f1f;
+  }
+  [data-of="morning"] {
+    --sky-top: #2d2748;
+    --sky-mid: #623f58;
+    --sky-low: #c97b60;
+    --sky-haze: #8f5a60;
+    --sky-ink: #1b1220;
+  }
+  [data-of="day"] {
+    --sky-top: #37304f;
+    --sky-mid: #6a4559;
+    --sky-low: #d58d6b;
+    --sky-haze: #9c6762;
+    --sky-ink: #221722;
+  }
+  :root[data-mode="light"] {
+    [data-of="rose"] {
+      --sky-top: #b9b6da;
+      --sky-mid: #ebccd1;
+      --sky-low: #fcc6a0;
+      --sky-haze: #e2b7b8;
+      --sky-ink: #3a2838;
+    }
+    [data-of="morning"] {
+      --sky-top: #d9d3e2;
+      --sky-mid: #f1dfd8;
+      --sky-low: #fbd6b9;
+      --sky-haze: #f3d2c0;
+      --sky-ink: #3a2830;
+    }
+    [data-of="day"] {
+      --sky-top: #c9d8dc;
+      --sky-mid: #e6ebe6;
+      --sky-low: #f8efdf;
+      --sky-haze: #dbe4dc;
+      --sky-ink: #2b3a40;
+    }
+  }
+
+  /* Skies still to come are clear; each fades in over the one before. */
+  [data-sky="dawn"] :is([data-of="rose"], [data-of="morning"], [data-of="day"]),
+  [data-sky="rose"] :is([data-of="morning"], [data-of="day"]),
+  [data-sky="morning"] [data-of="day"] {
+    opacity: 0;
+  }
+
+  /* === THE SUN ===
+     Unlifted, exactly its upper half shows over the horizon. It moves by
+     one transform, straight up, and stops below the words. */
+  .daybreak-sun {
+    --sun: #ff9d63;
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: var(--sun-d);
+    height: var(--sun-d);
+    margin-left: calc(var(--sun-d) / -2);
+    border-radius: 50%;
+    background: var(--sun);
+    transform: translateY(
+      min(
+        100dvh - var(--ground) - var(--sun-d) / 2,
+        max(
+          100dvh - var(--ground) - var(--sun-d) * (0.5 + var(--rise)),
+          var(--words, 0px) + 14px
+        )
+      )
+    );
+    transition:
+      transform 1300ms cubic-bezier(0.3, 1.18, 0.5, 1),
+      background-color 900ms var(--ease-out);
+  }
+  :root[data-mode="light"] {
+    [data-sky="rose"] .daybreak-sun {
+      --sun: #e2683c;
+    }
+    [data-sky="morning"] .daybreak-sun {
+      --sun: #d4603a;
+    }
+    [data-sky="day"] .daybreak-sun {
+      --sun: #dc7d3c;
+    }
+  }
+
+  /* === THE HILLS === */
+  .daybreak-hills {
+    position: absolute;
+    /* The horizon is drawn 150 down from the top of the picture. */
+    top: calc(100% - var(--ground) - 150px);
+    left: 50%;
+    max-width: none;
+    translate: -50%;
+  }
+  .daybreak-hills[data-size="wide"] {
+    display: none;
+  }
+  /* As on every page: smoothing the hills' edges delays a phone's first
+     paint. */
+  .daybreak-hills[data-size="phone"] {
+    shape-rendering: crispEdges;
+  }
+  @media (min-width: 768px) {
+    .daybreak-hills[data-size="phone"] {
+      display: none;
+    }
+    .daybreak-hills[data-size="wide"] {
+      display: block;
+    }
+  }
+  .daybreak-top,
+  .daybreak-foot {
+    --ridge: 12%;
+    stop-color: color-mix(
+      in srgb,
+      var(--sky-ink) var(--ridge),
+      var(--sky-haze)
+    );
+  }
+  :is(.daybreak-top, .daybreak-foot)[data-depth="1"] {
+    --ridge: 32%;
+  }
+  :is(.daybreak-top, .daybreak-foot)[data-depth="2"] {
+    --ridge: 56%;
+  }
+  .daybreak-foot[data-depth="0"] {
+    --ridge: 26%;
+  }
+  .daybreak-foot[data-depth="1"] {
+    --ridge: 48%;
+  }
+  .daybreak-foot[data-depth="2"] {
+    --ridge: 78%;
+  }
+  .daybreak-pines {
+    fill: color-mix(in srgb, var(--sky-ink) 72%, var(--sky-haze));
+  }
+
+  @media (max-height: 720px) {
+    .daybreak-page {
+      --climb: 0.13;
+    }
+  }
+  /* A phone on its side has room for the words only. */
+  @media (max-height: 480px) {
+    .daybreak-land,
+    .daybreak-sun {
+      display: none;
+    }
+  }
+}

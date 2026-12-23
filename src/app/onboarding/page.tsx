@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase-server";
 import { normalizeColorMode } from "@/lib/theme";
+import { Daybreak } from "@/components/ui/Daybreak";
 import { CAPACITY_CHOICES, fromDbTime } from "@/lib/first-run";
 import { OnboardingWizard } from "./OnboardingWizard";
+import "./onboarding.css";
 
 export default async function OnboardingPage() {
   const supabase = await createClient();
@@ -47,6 +49,8 @@ export default async function OnboardingPage() {
           ? (settings?.daily_capacity_minutes as number)
           : 240,
       }}
-    />
+    >
+      <Daybreak />
+    </OnboardingWizard>
   );
 }
