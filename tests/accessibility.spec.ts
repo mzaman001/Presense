@@ -186,7 +186,7 @@ test.describe("Accessibility Audits (Axe WCAG)", () => {
 
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByText("Permanent Delete")).toBeVisible();
+      await expect(dialog.getByText("Delete forever?")).toBeVisible();
 
       for (const mode of ["dark", "light"] as const) {
         const results = await scanColorContrast(page, mode, [AVATAR_SELECTOR]);

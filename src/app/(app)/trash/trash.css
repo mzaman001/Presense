@@ -1,0 +1,186 @@
+/* Loaded by Trash alone (see settings.css). The hills under the branch are
+   .place-hills in globals.css. */
+@layer components {
+  .land[data-place="trash"] {
+    --trash-ink: var(--text-1);
+    --trash-leaf: #cf5a36;
+    height: calc(env(safe-area-inset-top, 0px) + 262px);
+  }
+  :root:not([data-mode="light"]) .land[data-place="trash"] {
+    --trash-ink: #a88d95;
+    --trash-leaf: #e2805a;
+  }
+  :root:not([data-mode="light"]) .land[data-place="trash"][data-sky="night"] {
+    --trash-ink: #63657f;
+    --trash-leaf: #b56a52;
+  }
+  /* It hangs from the edge of the screen, however wide that is. */
+  .trash-branch {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 60px);
+    right: -6px;
+    width: 194px;
+    aspect-ratio: 200 / 130;
+  }
+  .trash-branch > svg {
+    width: 100%;
+    overflow: visible;
+    fill: var(--trash-ink);
+  }
+  .trash-branch .trash-leaf {
+    fill: var(--trash-leaf);
+  }
+  /* Its stem sits on the twig; it turns and falls from there. */
+  .trash-fall {
+    --drop: 118px;
+    --swing: 13px;
+    position: absolute;
+    width: 12px;
+    height: 7px;
+    margin-top: -3.5px;
+    transform: rotate(var(--turn));
+    transform-origin: 0 50%;
+    animation: trash-fall var(--round) var(--wait) infinite;
+  }
+  .trash-fall > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  /* It lets go, swings down like paper, is lost in the mist, and a new one
+     opens where it hung. Each swing eases, so it hangs at every turn. */
+  @keyframes trash-fall {
+    0% {
+      transform: rotate(var(--turn));
+      opacity: 1;
+      animation-timing-function: ease-in;
+    }
+    7% {
+      transform: translate(calc(var(--swing) * -0.6), calc(var(--drop) * 0.12))
+        rotate(calc(var(--turn) - 40deg));
+      animation-timing-function: ease-in-out;
+    }
+    17% {
+      transform: translate(calc(var(--swing) * 0.7), calc(var(--drop) * 0.36))
+        rotate(calc(var(--turn) + 35deg));
+      animation-timing-function: ease-in-out;
+    }
+    27% {
+      transform: translate(calc(var(--swing) * -1.7), calc(var(--drop) * 0.6))
+        rotate(calc(var(--turn) - 45deg));
+      opacity: 1;
+      animation-timing-function: ease-in-out;
+    }
+    37% {
+      transform: translate(calc(var(--swing) * -0.5), calc(var(--drop) * 0.83))
+        rotate(calc(var(--turn) + 25deg));
+      opacity: 0.75;
+      animation-timing-function: ease-out;
+    }
+    46% {
+      transform: translate(calc(var(--swing) * -2.2), var(--drop))
+        rotate(calc(var(--turn) - 30deg));
+      opacity: 0;
+      animation-timing-function: step-end;
+    }
+    60% {
+      transform: rotate(var(--turn)) scale(0.6);
+      opacity: 0;
+      animation-timing-function: ease-out;
+    }
+    72%,
+    to {
+      transform: rotate(var(--turn));
+      opacity: 1;
+    }
+  }
+  /* A phone's page is still until it has settled (see Do). */
+  @media (max-width: 767px) {
+    .trash-fall {
+      animation-delay: calc(var(--wait) + 4s);
+    }
+  }
+  @media (min-width: 768px) {
+    .land[data-place="trash"] {
+      height: 270px;
+    }
+    .trash-branch {
+      top: 20px;
+      width: 312px;
+    }
+    .trash-fall {
+      --drop: 158px;
+      --swing: 20px;
+      width: 19px;
+      height: 11px;
+      margin-top: -5.5px;
+    }
+  }
+
+  .trash-lede {
+    min-height: 146px;
+    padding-top: 8px;
+    color: var(--text-2);
+    font-size: var(--text-body-lg);
+  }
+  .trash-only {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 12px;
+    margin-bottom: 8px;
+    color: var(--text-2);
+  }
+  .trash-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 14px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--border-default);
+  }
+  .trash-text {
+    min-width: 0;
+    flex: 1;
+  }
+  .trash-name {
+    font-size: 1.375rem;
+    line-height: 1.25;
+    color: var(--text-1);
+    overflow-wrap: anywhere;
+  }
+  .trash-when {
+    margin-top: 3px;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .trash-acts {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .trash-forever {
+    min-height: 44px;
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    font-weight: var(--weight-medium);
+    color: var(--text-2);
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  .trash-forever:active {
+    color: var(--status-danger);
+  }
+  @media (hover: hover) {
+    .trash-forever:hover {
+      color: var(--status-danger);
+    }
+  }
+  /* On a phone the two actions sit under the name, in line with it. */
+  @media (max-width: 767px) {
+    .trash-acts {
+      width: 100%;
+      padding-left: 56px;
+    }
+  }
+}

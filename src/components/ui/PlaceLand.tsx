@@ -6,25 +6,26 @@ import {
   REMEMBER_WIDE,
   SETTINGS_PHONE,
   SETTINGS_WIDE,
+  type HillsDrawing,
   type PlaceDrawing,
 } from "./place-drawings";
 
-function Hills({
+/** The sun over three hills, at one screen's size. */
+export function Hills({
   id,
   size,
   drawing,
-  building,
+  standing,
   children,
 }: {
   id: string;
   size: "phone" | "wide";
-  drawing: PlaceDrawing;
-  /** Drawn with the middle of its foot at 0,0. */
-  building: ReactNode;
-  /** What moves, from the building's foot. */
-  children: ReactNode;
+  drawing: HillsDrawing;
+  /** Drawn behind the middle hill, so it grows out of the ground. */
+  standing?: ReactNode;
+  children?: ReactNode;
 }) {
-  const { width, height, left, ridges, tops, at, pines, sun } = drawing;
+  const { width, height, left, ridges, tops, sun } = drawing;
   return (
     <div className="place-hills" data-size={size} style={{ width, height }}>
       <div
@@ -57,18 +58,46 @@ function Hills({
               </linearGradient>
             </defs>
             <path d={d} fill={`url(#${id}-${size}-${i})`} />
-            {/* The pines and the building stand behind the middle hill. */}
-            {i === 0 && (
-              <g className="place-ink">
-                <path d={pines} />
-                <g transform={`translate(${at.x} ${at.y}) scale(${at.size})`}>
-                  {building}
-                </g>
-              </g>
-            )}
+            {i === 0 && standing}
           </g>
         ))}
       </svg>
+      {children}
+    </div>
+  );
+}
+
+/** The hills with a building and its pines on them. */
+function Place({
+  id,
+  size,
+  drawing,
+  building,
+  children,
+}: {
+  id: string;
+  size: "phone" | "wide";
+  drawing: PlaceDrawing;
+  /** Drawn with the middle of its foot at 0,0. */
+  building: ReactNode;
+  /** What moves, from the building's foot. */
+  children: ReactNode;
+}) {
+  const { left, at, pines } = drawing;
+  return (
+    <Hills
+      id={id}
+      size={size}
+      drawing={drawing}
+      standing={
+        <g className="place-ink">
+          <path d={pines} />
+          <g transform={`translate(${at.x} ${at.y}) scale(${at.size})`}>
+            {building}
+          </g>
+        </g>
+      }
+    >
       <div
         className="place-moves"
         style={{
@@ -79,7 +108,7 @@ function Hills({
       >
         {children}
       </div>
-    </div>
+    </Hills>
   );
 }
 
@@ -107,17 +136,17 @@ export function RememberLand() {
   return (
     <PageSky place="remember">
       <LandStars />
-      <Hills
+      <Place
         id="remember"
         size="phone"
         drawing={REMEMBER_PHONE}
         building={house}
       >
         {smoke}
-      </Hills>
-      <Hills id="remember" size="wide" drawing={REMEMBER_WIDE} building={house}>
+      </Place>
+      <Place id="remember" size="wide" drawing={REMEMBER_WIDE} building={house}>
         {smoke}
-      </Hills>
+      </Place>
       <div className="land-ground" />
     </PageSky>
   );
@@ -142,17 +171,17 @@ export function SettingsLand() {
   return (
     <PageSky place="settings">
       <LandStars />
-      <Hills
+      <Place
         id="settings"
         size="phone"
         drawing={SETTINGS_PHONE}
         building={tower}
       >
         {sails}
-      </Hills>
-      <Hills id="settings" size="wide" drawing={SETTINGS_WIDE} building={tower}>
+      </Place>
+      <Place id="settings" size="wide" drawing={SETTINGS_WIDE} building={tower}>
         {sails}
-      </Hills>
+      </Place>
       <div className="land-ground" />
     </PageSky>
   );

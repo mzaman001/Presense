@@ -1,196 +1,253 @@
 "use client";
 
-import { use, useMemo, useState } from "react";
+import { use, useMemo, useState, type CSSProperties } from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  useUserId,
-  useUserTimeZone,
-} from "@/components/providers/SessionProvider";
-import { createClient } from "@/lib/supabase";
-import { GlassCard } from "@/components/ui/GlassCard";
-import { Loader2, RefreshCw, Trash2 } from "lucide-react";
+  Check,
+  MapPin,
+  MessageSquare,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
+import { useUserId } from "@/components/providers/SessionProvider";
+import { Button } from "@/components/ui/button";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
-// INFRA-19: status writes on entity tables go through item-lifecycle.ts
-import { restoreItemPatch } from "@/lib/item-lifecycle";
-import { Icon as UiIcon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { useAccountClock } from "@/hooks/useAccountClock";
+import type { Clock } from "@/lib/do-buckets";
+// INFRA-19: status writes on entity tables go through item-lifecycle.ts
+import { moveItemToTrashPatch, restoreItemPatch } from "@/lib/item-lifecycle";
+import { createClient } from "@/lib/supabase";
 import {
+  deletedWords,
   fetchTrash,
-  formatDeletedDate,
   trashQueryKey,
   type TrashEntry,
   type TrashType,
 } from "@/lib/trash";
+import { TrashLoading } from "./TrashLoading";
 
 /** Postgres unique_violation: a copy of a repeating task is already active. */
 const UNIQUE_VIOLATION = "23505";
 
-export function TrashLoading() {
+const LOOKS: Record<
+  TrashType,
+  { icon: LucideIcon; color: string; many: string }
+> = {
+  item: { icon: Check, color: "var(--cat-work)", many: "tasks" },
+  thread: { icon: MessageSquare, color: "var(--cat-study)", many: "threads" },
+  location: { icon: MapPin, color: "var(--cat-personal)", many: "items" },
+};
+
+function Entry({
+  entry,
+  clock,
+  onRestore,
+  onDelete,
+}: {
+  entry: TrashEntry;
+  clock: Required<Clock>;
+  onRestore: () => void;
+  onDelete: () => void;
+}) {
+  const { icon: Icon, color } = LOOKS[entry.type];
   return (
-    <div
-      className="flex items-center justify-center py-20"
-      role="status"
-      aria-label="Loading trash"
-    >
-      <UiIcon
-        className="h-8 w-8 animate-spin text-[var(--color-text-3)]"
-        icon={Loader2}
-      />
-    </div>
+    <li className="trash-item">
+      <span
+        aria-hidden="true"
+        className="icon-chip"
+        style={{ "--k": color } as CSSProperties}
+      >
+        <Icon />
+      </span>
+      <div className="trash-text">
+        <h2 className="trash-name font-heading">{entry.label}</h2>
+        <p className="trash-when">
+          {entry.typeLabel}
+          {entry.deletedAt &&
+            `, deleted ${deletedWords(entry.deletedAt, clock)}`}
+        </p>
+      </div>
+      <div className="trash-acts">
+        <button
+          type="button"
+          className="chip"
+          aria-label={`Bring back ${entry.label}`}
+          onClick={onRestore}
+        >
+          Bring back
+        </button>
+        <button
+          type="button"
+          className="trash-forever"
+          aria-label={`Delete forever: ${entry.label}`}
+          onClick={onDelete}
+        >
+          Delete forever
+        </button>
+      </div>
+    </li>
   );
 }
 
 export function TrashList({
   filterType,
   entriesPromise,
+  clock: serverClock,
 }: {
   filterType: TrashType | null;
   /** Streamed by the server page; undefined when that fetch failed. */
   entriesPromise: Promise<TrashEntry[] | undefined>;
+  /** The saved timezone and request time the server drew the list with. */
+  clock: Required<Clock>;
 }) {
   const userId = useUserId();
-  const timeZone = useUserTimeZone();
+  const clock = useAccountClock(serverClock);
   const queryClient = useQueryClient();
   const supabase = useMemo(() => createClient(), []);
+  const queryKey = trashQueryKey(filterType);
   // A cached list renders at once; only a cold load reads the stream.
-  const serverEntries = queryClient.getQueryData(trashQueryKey(filterType))
+  const serverEntries = queryClient.getQueryData(queryKey)
     ? undefined
     : use(entriesPromise);
 
-  const [itemToPermanentDelete, setItemToPermanentDelete] =
-    useState<TrashEntry | null>(null);
+  // Kept while the dialog closes, so its words don't change on the way out.
+  const [deleting, setDeleting] = useState<TrashEntry | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const {
     data: items = [],
     isPending,
     isError,
-    error,
     refetch,
   } = useQuery({
-    queryKey: trashQueryKey(filterType),
+    queryKey,
     queryFn: () => fetchTrash(supabase, userId, filterType),
     initialData: serverEntries,
   });
 
+  /** The trash, and the page a thing went back to: its cached list is old. */
+  const refresh = () => queryClient.invalidateQueries();
+
+  const undoRestore = async (entry: TrashEntry) => {
+    const { error } = await supabase
+      .from(entry.table)
+      .update(moveItemToTrashPatch())
+      .eq("id", entry.id);
+    if (error)
+      toast.error("Couldn't undo that", { description: "Please try again." });
+    void refresh();
+  };
+
   const handleRestore = async (entry: TrashEntry) => {
+    // Gone from the list at once; the refetch puts it back if the save fails.
+    queryClient.setQueryData<TrashEntry[]>(queryKey, (current) =>
+      current?.filter((e) => e.id !== entry.id),
+    );
     try {
-      const { error: restoreError } = await supabase
+      const { error } = await supabase
         .from(entry.table)
         .update(restoreItemPatch())
         .eq("id", entry.id);
-      if (restoreError) throw restoreError;
-      // The restored row rejoins its own space, so invalidate broadly rather
-      // than splicing it out of one local array.
-      await queryClient.invalidateQueries({ queryKey: ["trash"] });
-      toast.success(`${entry.typeLabel} restored`);
+      if (error) throw error;
+      toast.success(`${entry.typeLabel} brought back`, {
+        action: { label: "Undo", onClick: () => void undoRestore(entry) },
+      });
     } catch (err: unknown) {
       // Plain words, not database text (Supabase errors aren't Error objects,
       // so this used to read "Unknown error" or a constraint name).
-      toast.error("Couldn't restore it", {
+      toast.error("Couldn't bring it back", {
         description:
           (err as { code?: string } | null)?.code === UNIQUE_VIOLATION
             ? "This repeating task is already on your list."
             : "Please try again.",
       });
     }
+    void refresh();
   };
 
   const handlePermanentDelete = async () => {
-    if (!itemToPermanentDelete) return;
+    if (!deleting) return;
     try {
-      const { error: deleteError } = await supabase
-        .from(itemToPermanentDelete.table)
+      const { error } = await supabase
+        .from(deleting.table)
         .delete()
-        .eq("id", itemToPermanentDelete.id);
-      if (deleteError) throw deleteError;
-      await queryClient.invalidateQueries({ queryKey: ["trash"] });
+        .eq("id", deleting.id);
+      if (error) throw error;
+      await refresh();
       toast.success("Permanently deleted");
     } catch {
       toast.error("Couldn't delete it", { description: "Please try again." });
     } finally {
-      setItemToPermanentDelete(null);
+      setAsking(false);
     }
   };
 
+  const many = filterType && LOOKS[filterType].many;
+
   return (
     <>
+      {many && (
+        <p className="trash-only">
+          Only {many}
+          <Link
+            href="/trash"
+            className="think-quiet underline underline-offset-4"
+          >
+            Show everything
+          </Link>
+        </p>
+      )}
       {isPending ? (
         <TrashLoading />
-      ) : isError ? (
+      ) : isError && items.length === 0 ? (
         /* A failed query used to render as "Trash is empty", which quietly
            told the user their deleted items were gone. Say what happened
            and offer a retry instead. */
-        <GlassCard className="border-dashed border-[var(--color-border)] p-12 text-center">
-          <h3 className="text-section-title mb-2 text-[var(--text-1)]">
-            Couldn&apos;t load your trash
-          </h3>
-          <p className="mb-4 text-sm text-[var(--color-text-3)]">
-            {error instanceof Error
-              ? error.message
-              : "Something went wrong reaching the server."}
-          </p>
-          <button
-            onClick={() => refetch()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[var(--color-accent)]/10 px-4 text-sm font-medium text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)]/20"
-          >
-            <UiIcon className="h-4 w-4" icon={RefreshCw} /> Try again
-          </button>
-        </GlassCard>
+        <EmptyState
+          heading="h2"
+          icon={Trash2}
+          title="Couldn't load your trash"
+          description="Nothing is lost. Check your connection and try again."
+          action={
+            <Button variant="secondary" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          }
+        />
       ) : items.length === 0 ? (
         <EmptyState
+          heading="h2"
           icon={Trash2}
-          title="Trash is empty"
-          description="Items you delete land here first, so nothing is lost by accident."
+          title={many ? `No ${many} in the trash` : "Nothing in the trash"}
+          description="What you delete waits here for 30 days, so nothing is lost by accident."
         />
       ) : (
-        <div className="space-y-3">
+        <ul className="trash-list">
           {items.map((entry) => (
-            <GlassCard
+            <Entry
               key={`${entry.type}-${entry.id}`}
-              className="group flex flex-col items-start gap-3 p-4 md:flex-row md:items-center md:justify-between"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-caption rounded border border-[var(--color-border)] px-2 py-0.5 tracking-widest text-[var(--color-text-3)] uppercase">
-                    {entry.typeLabel}
-                  </span>
-                  <h4 className="text-card-title truncate text-[var(--text-1)]">
-                    {entry.label}
-                  </h4>
-                </div>
-                <p className="mt-1 text-xs text-[var(--color-text-3)]">
-                  Deleted: {formatDeletedDate(entry.deletedAt, timeZone)}
-                </p>
-              </div>
-              <div className="row-actions flex w-full shrink-0 items-center gap-2 md:w-auto">
-                <button
-                  onClick={() => handleRestore(entry)}
-                  className="flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-accent)]/10 px-3 text-xs font-medium text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)]/20 md:flex-none"
-                >
-                  <UiIcon className="h-3.5 w-3.5" icon={RefreshCw} />
-                  Restore
-                </button>
-                <button
-                  onClick={() => setItemToPermanentDelete(entry)}
-                  className="flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--status-danger-dim)] px-3 text-xs font-medium text-[var(--status-danger)] transition-colors hover:bg-[var(--status-danger-border)] md:flex-none"
-                >
-                  <UiIcon className="h-3.5 w-3.5" icon={Trash2} />
-                  Delete forever
-                </button>
-              </div>
-            </GlassCard>
+              entry={entry}
+              clock={clock}
+              onRestore={() => void handleRestore(entry)}
+              onDelete={() => {
+                setDeleting(entry);
+                setAsking(true);
+              }}
+            />
           ))}
-        </div>
+        </ul>
       )}
 
       <ConfirmModal
-        isOpen={!!itemToPermanentDelete}
-        onClose={() => setItemToPermanentDelete(null)}
+        isOpen={asking}
+        onClose={() => setAsking(false)}
         onConfirm={handlePermanentDelete}
-        title="Permanent Delete"
-        description="Are you sure you want to permanently delete this item? This action cannot be undone."
-        confirmLabel="Delete Forever"
+        title="Delete forever?"
+        description={`“${deleting?.label ?? ""}” will be gone for good. This can't be undone.`}
+        confirmLabel="Delete forever"
         confirmDestructive
       />
     </>

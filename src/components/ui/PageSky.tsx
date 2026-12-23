@@ -14,7 +14,8 @@ export function PageSky({
   place,
   children,
 }: {
-  place: "do" | "inbox" | "think" | "thread" | "remember" | "settings";
+  place:
+    "do" | "inbox" | "think" | "thread" | "remember" | "settings" | "trash";
   children: ReactNode;
 }) {
   const { timeZone } = useSessionUser();

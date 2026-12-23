@@ -2,15 +2,19 @@ import { Suspense } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "@/lib/__tests__/test-utils";
-import type { TrashEntry } from "@/lib/trash";
+import type { TrashEntry, TrashType } from "@/lib/trash";
 
 // Restoring showed "Unknown error" (Supabase errors aren't Error objects) or
 // raw database text; restoring a repeating task whose next copy is already
 // active failed on the one-active-copy index with no explanation.
 
 const toastError = vi.fn();
+const toastSuccess = vi.fn();
 vi.mock("sonner", () => ({
-  toast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn() },
+  toast: {
+    error: (...a: unknown[]) => toastError(...a),
+    success: (...a: unknown[]) => toastSuccess(...a),
+  },
 }));
 
 let updateResult: { error: { code: string; message: string } | null } = {
@@ -19,6 +23,7 @@ let updateResult: { error: { code: string; message: string } | null } = {
 // The list query (fetchTrash) chains select/eq/order/limit/overrideTypes,
 // once per trash table. Only `items` holds the entry: returning it for every
 // table showed three rows (three Restore buttons) once the query refetched.
+let deleted = true;
 function listQuery(table: string) {
   const q: Record<string, unknown> = {};
   for (const m of ["select", "eq", "order", "limit", "overrideTypes"]) {
@@ -27,7 +32,7 @@ function listQuery(table: string) {
   q.then = (resolve: (v: unknown) => void) =>
     resolve({
       data:
-        table === "items"
+        table === "items" && deleted
           ? [
               {
                 id: "t1",
@@ -45,7 +50,12 @@ vi.mock("@/lib/supabase", () => ({
   createClient: () => ({
     from: (table: string) => ({
       ...listQuery(table),
-      update: () => ({ eq: async () => updateResult }),
+      update: (patch: { status: string }) => ({
+        eq: async () => {
+          if (!updateResult.error) deleted = patch.status === "deleted";
+          return updateResult;
+        },
+      }),
       delete: () => ({ eq: async () => updateResult }),
     }),
   }),
@@ -62,13 +72,16 @@ const entry: TrashEntry = {
   table: "items",
 };
 
-async function renderList() {
+const clock = { now: Date.parse("2026-10-07T12:00:00Z"), timeZone: "UTC" };
+
+async function renderList(filterType: TrashType | null = null) {
   await act(async () => {
     render(
       <Suspense fallback={null}>
         <TrashList
-          filterType={null}
+          filterType={filterType}
           entriesPromise={Promise.resolve([entry])}
+          clock={clock}
         />
       </Suspense>,
     );
@@ -76,11 +89,15 @@ async function renderList() {
   // Let the on-mount refetch land first (slower CI runners got it before
   // the click), so the list the test clicks in is the settled one.
   await act(() => new Promise((r) => setTimeout(r, 100)));
-  return screen.getByRole("button", { name: /restore/i });
+  return screen.getByRole("button", { name: "Bring back Water plants" });
 }
 
-describe("TrashList restore errors", () => {
-  beforeEach(() => toastError.mockClear());
+describe("TrashList", () => {
+  beforeEach(() => {
+    toastError.mockClear();
+    toastSuccess.mockClear();
+    deleted = true;
+  });
 
   it("explains a repeating task that's already on the list", async () => {
     updateResult = {
@@ -88,7 +105,7 @@ describe("TrashList restore errors", () => {
     };
     fireEvent.click(await renderList());
     await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith("Couldn't restore it", {
+      expect(toastError).toHaveBeenCalledWith("Couldn't bring it back", {
         description: "This repeating task is already on your list.",
       }),
     );
@@ -98,9 +115,39 @@ describe("TrashList restore errors", () => {
     updateResult = { error: { code: "42501", message: "permission denied" } };
     fireEvent.click(await renderList());
     await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith("Couldn't restore it", {
+      expect(toastError).toHaveBeenCalledWith("Couldn't bring it back", {
         description: "Please try again.",
       }),
     );
+  });
+
+  it("keeps the row when the save fails", async () => {
+    updateResult = { error: { code: "42501", message: "permission denied" } };
+    fireEvent.click(await renderList());
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(await screen.findByText("Water plants")).toBeInTheDocument();
+  });
+
+  it("takes the row away and offers Undo, which puts it back", async () => {
+    updateResult = { error: null };
+    fireEvent.click(await renderList());
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    await screen.findByText("Nothing in the trash");
+    const [words, { action }] = toastSuccess.mock.calls[0] as [
+      string,
+      { action: { onClick: () => void } },
+    ];
+    expect(words).toBe("Task brought back");
+    act(() => action.onClick());
+    expect(await screen.findByText("Water plants")).toBeInTheDocument();
+  });
+
+  it("says what a narrowed list leaves out, and how to see it", async () => {
+    await renderList("item");
+    expect(screen.getByText(/Only tasks/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Show everything" }),
+    ).toHaveAttribute("href", "/trash");
+    expect(screen.getByText(/^Task, deleted /)).toBeInTheDocument();
   });
 });

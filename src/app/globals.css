@@ -2114,7 +2114,8 @@ h6 {
     [data-place="think"],
     [data-place="thread"],
     [data-place="remember"],
-    [data-place="settings"]
+    [data-place="settings"],
+    [data-place="trash"]
   ),
   .inbox-birds {
     --land-pad: calc(
@@ -2153,7 +2154,8 @@ h6 {
       [data-place="think"],
       [data-place="thread"],
       [data-place="remember"],
-      [data-place="settings"]
+      [data-place="settings"],
+      [data-place="trash"]
     ),
     .inbox-birds {
       --land-pad: var(--space-16);

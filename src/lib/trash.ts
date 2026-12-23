@@ -1,4 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Clock } from "@/lib/do-buckets";
+import { daysSince } from "@/lib/seen-words";
+import {
+  dateKeyIn,
+  formatShortDate,
+  formatShortDateWithYear,
+} from "@/lib/zoned-date";
 import type { Database } from "@/types/database.types";
 
 /**
@@ -17,7 +24,7 @@ export const TRASH_SOURCES = [
     // ("column locations.name does not exist"), which surfaced as the
     // whole page's isError branch since all three sources are queried
     // together in one Promise.all.
-    label: "Location",
+    label: "Item",
     nameColumn: "item_name",
   },
 ] as const;
@@ -116,26 +123,14 @@ export async function fetchTrash(
     );
 }
 
-/**
- * Fixed locale and an explicit zone, so the server render and the client
- * hydrate produce the same string. `toLocaleDateString()` used the runtime's
- * locale and zone, which differ between Vercel and the browser.
- */
-export function formatDeletedDate(
-  iso: string | null,
-  timeZone: string,
-): string {
-  if (!iso) return "Unknown";
-  try {
-    return new Intl.DateTimeFormat("en", {
-      dateStyle: "medium",
-      timeZone,
-    }).format(new Date(iso));
-  } catch {
-    // An unrecognised zone name throws a RangeError.
-    return new Intl.DateTimeFormat("en", {
-      dateStyle: "medium",
-      timeZone: "UTC",
-    }).format(new Date(iso));
-  }
+/** "today", "yesterday", "Dec 14", "Dec 14, 2025": reads after "deleted". */
+export function deletedWords(iso: string, clock: Required<Clock>): string {
+  const days = daysSince(iso, clock);
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  const at = new Date(iso);
+  const year = (d: Date) => dateKeyIn(d, clock.timeZone).slice(0, 4);
+  return year(at) === year(new Date(clock.now))
+    ? formatShortDate(at, clock.timeZone)
+    : formatShortDateWithYear(at, clock.timeZone);
 }

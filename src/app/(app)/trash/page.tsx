@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase-server";
-import { PageHeader } from "@/components/ui/PageHeader";
+import { loadRequestClock } from "@/lib/request-clock";
 import { fetchTrash, isTrashType, type TrashType } from "@/lib/trash";
-import { TrashList, TrashLoading } from "./TrashList";
+import { TrashList } from "./TrashList";
+import { TrashLoading } from "./TrashLoading";
 
 /**
  * Not awaited by the page: the entries stream in, so a client navigation to
@@ -35,19 +36,17 @@ export default async function TrashPage({
   const { filter } = await searchParams;
   const filterParam = typeof filter === "string" ? filter : null;
   const filterType = isTrashType(filterParam) ? filterParam : null;
+  const entries = loadTrash(filterType);
+  const clock = await loadRequestClock();
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-2 mx-auto max-w-4xl space-y-6 duration-300">
-      <PageHeader
-        title="Trash"
-        description="Deleted items. Restore them or delete them for good."
+    <Suspense fallback={<TrashLoading />}>
+      <TrashList
+        key={filterType}
+        filterType={filterType}
+        entriesPromise={entries}
+        clock={clock}
       />
-      <Suspense fallback={<TrashLoading />}>
-        <TrashList
-          filterType={filterType}
-          entriesPromise={loadTrash(filterType)}
-        />
-      </Suspense>
-    </div>
+    </Suspense>
   );
 }
