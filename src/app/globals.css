@@ -4504,13 +4504,17 @@ h6 {
 
 /* Animations */
 /* === REDUCED MOTION OVERRIDES === */
+/* Transitions get 0s, not 0.01ms: any duration at all makes every element
+   animate every change, so a style set and read back at once still has its
+   old value. Growing text boxes measure themselves that way, and a thread's
+   title came out at another box's height. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 
   /* DS-14: Strip hover transforms to prevent instant jumping */
@@ -4535,7 +4539,7 @@ h6 {
 :root.reduce-motion *::before,
 :root.reduce-motion *::after {
   animation-duration: 0.01ms !important;
-  transition-duration: 0.01ms !important;
+  transition-duration: 0s !important;
 }
 
 /* The ensō shows finished at once: no draw, no dot landing, and a still
