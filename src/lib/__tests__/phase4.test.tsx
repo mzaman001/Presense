@@ -195,7 +195,6 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
     useAppStore.setState({
       isCaptureModalOpen: false,
       isSearchModalOpen: false,
-      isSettingsModalOpen: false,
       activeRitual: null,
       userSettings: {
         theme: "orange",
@@ -489,8 +488,8 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
 
     it("links both location validation messages and keeps invalid submit disabled", async () => {
       render(<LocationAddPanel isOpen={true} onClose={vi.fn()} />, { wrapper });
-      const name = screen.getByRole("textbox", { name: /item name/i });
-      const location = screen.getByRole("textbox", { name: /^location/i });
+      const name = screen.getByRole("textbox", { name: "The thing" });
+      const location = screen.getByRole("textbox", { name: "Where it is" });
       const save = screen.getByRole("button", { name: "Save" });
       expect(save).toBeDisabled();
       fireEvent.change(name, { target: { value: "Keys" } });
@@ -1236,7 +1235,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
       const onClose = vi.fn();
       render(<LocationAddPanel isOpen={true} onClose={onClose} />, { wrapper });
 
-      fireEvent.change(screen.getByRole("textbox", { name: "Item name" }), {
+      fireEvent.change(screen.getByRole("textbox", { name: "The thing" }), {
         target: { value: "Keys" },
       });
       fireEvent.click(screen.getByLabelText("Close"));
@@ -1249,7 +1248,7 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
       const onClose = vi.fn();
       render(<LocationAddPanel isOpen={true} onClose={onClose} />, { wrapper });
 
-      fireEvent.change(screen.getByRole("textbox", { name: "Location" }), {
+      fireEvent.change(screen.getByRole("textbox", { name: "Where it is" }), {
         target: { value: "Top drawer" },
       });
       fireEvent.click(screen.getByLabelText("Close"));
@@ -1326,14 +1325,6 @@ describe("Phase 4 - E2E & Integration Test Suite", () => {
     it("should render auto-growing textareas for daily note reflection within evening review overlay", () => {
       render(<RitualOverlay isOpen={true} type="evening" />, { wrapper });
       expect(screen.getByTestId("ritual-overlay")).toBeInTheDocument();
-    });
-
-    it("should toggle active ritual overlays and trigger settings modal from within the flow", () => {
-      render(<RitualOverlay isOpen={true} type="morning" />, { wrapper });
-      act(() => {
-        useAppStore.getState().setSettingsModalOpen(true);
-      });
-      expect(useAppStore.getState().isSettingsModalOpen).toBe(true);
     });
 
     it("should update workload bar capacity dynamically when capacity is changed in settings", () => {

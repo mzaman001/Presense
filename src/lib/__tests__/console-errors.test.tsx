@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor, act, fireEvent } from "./test-utils";
+import { render, screen, waitFor, act } from "./test-utils";
 import { TEST_USER } from "./test-utils";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -8,7 +8,6 @@ import { useAppStore } from "@/store/useAppStore";
 import { RitualOverlay } from "@/components/features/RitualOverlay";
 import { SearchModal } from "@/components/features/SearchModal";
 import { CaptureModal } from "@/components/features/CaptureModal";
-import { SettingsModal } from "@/components/features/SettingsModal";
 
 // ─── Router mock ──────────────────────────────────────────────────────────────
 vi.mock("next/navigation", () => ({
@@ -107,7 +106,6 @@ describe("Console error regression — network failures and render-phase state",
     useAppStore.setState({
       isCaptureModalOpen: false,
       isSearchModalOpen: false,
-      isSettingsModalOpen: false,
       captureModalPrefill: null,
       activeRitual: null,
       userSettings: {
@@ -174,13 +172,6 @@ describe("Console error regression — network failures and render-phase state",
   });
 
   describe("Dynamic modals — no render-phase state updates", () => {
-    it("SettingsModal does not initialize Supabase while closed", async () => {
-      const { createClient } = await import("@/lib/supabase");
-      render(<SettingsModal />, { wrapper });
-
-      expect(createClient).not.toHaveBeenCalled();
-    });
-
     it("SearchModal must not dispatch state during render", async () => {
       vi.useRealTimers();
       // Prime the store so the modal is open at mount — exactly the case that
@@ -246,79 +237,6 @@ describe("Console error regression — network failures and render-phase state",
       expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
         "Prefilled note",
       );
-    });
-
-    it("SettingsModal network failure during load must not emit an unhandled rejection", async () => {
-      vi.useRealTimers();
-      useAppStore.getState().setSettingsModalOpen(true);
-      mockSupabase.auth.getUser.mockRejectedValue(networkError);
-      mockSupabase.from.mockImplementation(() => chainableQuery([]));
-
-      render(<SettingsModal />, { wrapper });
-
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 50));
-      });
-
-      expect(unhandledSpy).not.toHaveBeenCalled();
-      expect(consoleErrorSpy).not.toHaveBeenCalledWith(
-        expect.stringContaining("hasn't mounted"),
-        expect.anything(),
-      );
-    });
-
-    it("SettingsModal autosave sends a real object to user_settings.update(), not an array's numeric indices", async () => {
-      vi.useRealTimers();
-      useAppStore.setState({
-        isSettingsModalOpen: true,
-        settingsActiveTab: "account",
-      });
-      mockSupabase.auth.getUser.mockResolvedValue({
-        data: { user: TEST_USER },
-        error: null,
-      });
-
-      const updateSpy = vi
-        .fn()
-        .mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
-      mockSupabase.from.mockImplementation(() => ({
-        ...chainableQuery({
-          user_id: TEST_USER.id,
-          display_name: "Old Name",
-          avatar_color: "blue",
-          theme: "orange",
-          color_mode: "dark",
-        }),
-        update: updateSpy,
-      }));
-
-      render(<SettingsModal />, { wrapper });
-
-      const nameInput = await screen.findByRole("textbox", {
-        name: "Display name",
-      });
-      // Let the initial load complete (SettingsModal flips `initialLoaded`
-      // ~100ms after load resolves) before the autosave effect starts
-      // watching for changes.
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 200));
-      });
-
-      fireEvent.change(nameInput, { target: { value: "New Name" } });
-
-      // Autosave debounces 1000ms.
-      await waitFor(() => expect(updateSpy).toHaveBeenCalled(), {
-        timeout: 3000,
-      });
-
-      const payload = updateSpy.mock.calls[0][0];
-      // Regression guard: `watch([fields])` returns an array of values, not
-      // an object keyed by field name. Destructuring it with `{...rest}`
-      // spreads the array's own numeric-index properties instead, producing
-      // {0: ..., 1: ..., ...} — which Postgrest rejects with "Could not find
-      // the '0' column of 'user_settings'".
-      expect(payload).not.toHaveProperty("0");
-      expect(payload).toMatchObject({ display_name: "New Name" });
     });
   });
 });

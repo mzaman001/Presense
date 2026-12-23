@@ -9,14 +9,12 @@ import { navItems } from "@/lib/nav-config";
 import { CaptureModal, SearchModal } from "@/components/layout/DynamicModals";
 
 export function AppContentWrapper({ children }: { children: React.ReactNode }) {
-  const { setCaptureModalOpen, setSearchModalOpen, setSettingsModalOpen } =
-    useAppStore(
-      useShallow((s) => ({
-        setCaptureModalOpen: s.setCaptureModalOpen,
-        setSearchModalOpen: s.setSearchModalOpen,
-        setSettingsModalOpen: s.setSettingsModalOpen,
-      })),
-    );
+  const { setCaptureModalOpen, setSearchModalOpen } = useAppStore(
+    useShallow((s) => ({
+      setCaptureModalOpen: s.setCaptureModalOpen,
+      setSearchModalOpen: s.setSearchModalOpen,
+    })),
+  );
 
   const router = useRouter();
 
@@ -48,7 +46,6 @@ export function AppContentWrapper({ children }: { children: React.ReactNode }) {
       if (e.key === "Escape") {
         setCaptureModalOpen(false);
         setSearchModalOpen(false);
-        setSettingsModalOpen(false);
       }
 
       // Navigation shortcuts
@@ -78,7 +75,7 @@ export function AppContentWrapper({ children }: { children: React.ReactNode }) {
 
     window.addEventListener("keydown", handleGlobalKeyDown);
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
-  }, [router, setCaptureModalOpen, setSearchModalOpen, setSettingsModalOpen]);
+  }, [router, setCaptureModalOpen, setSearchModalOpen]);
 
   return (
     <main

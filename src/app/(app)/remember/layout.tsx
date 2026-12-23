@@ -1,29 +1,23 @@
-import React from "react";
-import { PageHeader } from "@/components/ui/PageHeader";
+import type { ReactNode } from "react";
 import { ContextualTip } from "@/components/ui/ContextualTip";
+import { RememberLand } from "@/components/ui/PlaceLand";
 
-// Server Component: the single-tab "Locations" bar that used to sit here
-// was the only thing that needed the client (usePathname), and a tab bar
-// with one tab is just a divider with a label. Removed.
-export default function RememberLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+/**
+ * The scene, the title and the tip live in the layout, so they paint with the
+ * first bytes and stay put while the list streams in underneath.
+ */
+export default function RememberLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Remember"
-        description="Where you keep things, so you don't have to remember."
-      />
-
+    <div className="relative">
+      <RememberLand />
+      <h1 className="home-title font-heading text-[var(--text-1)]">Remember</h1>
+      <p className="think-lede">Where your things are</p>
       <ContextualTip
         id="remember_space"
         title="Track where things are"
         description="Note where things are kept, and get a nudge about ones you haven't checked in a while."
       />
-
-      <div>{children}</div>
+      {children}
     </div>
   );
 }

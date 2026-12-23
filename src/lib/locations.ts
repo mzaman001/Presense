@@ -41,3 +41,24 @@ export async function fetchLocations(
   if (error) throw error;
   return data ?? [];
 }
+
+/**
+ * The places used most, for one-tap filling: most things first, then the
+ * latest. Long descriptions are left out, since they rarely fit a second thing.
+ */
+export function commonPlaces(items: LocationItem[], limit = 4): string[] {
+  const places = new Map<string, { text: string; count: number }>();
+  for (const { location_text } of items) {
+    const text = location_text.trim();
+    if (!text || text.length > 32) continue;
+    const key = text.toLowerCase();
+    const seen = places.get(key);
+    if (seen) seen.count += 1;
+    else places.set(key, { text, count: 1 });
+  }
+  // The list comes newest first and sort is stable, so ties keep that order.
+  return [...places.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+    .map((p) => p.text);
+}

@@ -28,19 +28,22 @@ describe("Dropdown", () => {
     expect(options?.animationFrame).not.toBe(true);
   });
 
-  test("passes animationFrame:true to autoUpdate when trackAnimatedAncestor is set", () => {
-    autoUpdateSpy.mockClear();
+  test("can show its own words on the button", () => {
     render(
       <Dropdown
         value="a"
         onChange={() => {}}
         options={["a", "b"]}
-        trackAnimatedAncestor
+        aria-label="Change the letter"
+        trigger="Change"
       />,
     );
-    fireEvent.click(screen.getByRole("button"));
-    expect(autoUpdateSpy).toHaveBeenCalled();
-    const options = autoUpdateSpy.mock.calls[0][3];
-    expect(options?.animationFrame).toBe(true);
+    const button = screen.getByRole("button", { name: "Change the letter" });
+    expect(button).toHaveTextContent(/^Change$/);
+    fireEvent.click(button);
+    expect(screen.getByRole("option", { name: "a" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 });

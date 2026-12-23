@@ -1046,6 +1046,9 @@ h6 {
   .panel-field:focus-within {
     border-color: var(--accent);
   }
+  .panel-field[data-invalid="true"] {
+    border-color: var(--status-danger);
+  }
   .panel-field > svg {
     flex-shrink: 0;
     width: 20px;
@@ -2106,7 +2109,9 @@ h6 {
     [data-place="do"],
     [data-place="inbox"],
     [data-place="think"],
-    [data-place="thread"]
+    [data-place="thread"],
+    [data-place="remember"],
+    [data-place="settings"]
   ),
   .inbox-birds {
     --land-pad: calc(
@@ -2143,7 +2148,9 @@ h6 {
       [data-place="do"],
       [data-place="inbox"],
       [data-place="think"],
-      [data-place="thread"]
+      [data-place="thread"],
+      [data-place="remember"],
+      [data-place="settings"]
     ),
     .inbox-birds {
       --land-pad: var(--space-16);
@@ -2591,6 +2598,266 @@ h6 {
     }
     .think-lake[data-size="phone"] {
       display: none;
+    }
+  }
+
+  /* --- Remember and Settings: a house and a windmill -----------------
+     (ui/PlaceLand.tsx). The smoke and the sails are small boxes of their
+     own that only move, so nothing is drawn again. */
+  .land:is([data-place="remember"], [data-place="settings"]) {
+    --place-ink: var(--text-1);
+  }
+  :root:not([data-mode="light"])
+    .land:is([data-place="remember"], [data-place="settings"]) {
+    --place-ink: #a88d95;
+  }
+  :root:not([data-mode="light"])
+    .land:is(
+      [data-place="remember"],
+      [data-place="settings"]
+    )[data-sky="night"] {
+    --place-ink: #63657f;
+  }
+  .land[data-place="settings"] {
+    height: calc(env(safe-area-inset-top, 0px) + 220px);
+  }
+  .place-hills {
+    position: absolute;
+    bottom: 0;
+    left: calc(50% - 387px);
+  }
+  .place-hills[data-size="wide"] {
+    display: none;
+    /* On a tablet it lines up with the right edge, which keeps the sun. */
+    left: min(50% - 1322px, 100% - 1860px);
+  }
+  .place-hills > svg {
+    position: absolute;
+    inset: 0;
+  }
+  .place-ink {
+    fill: var(--place-ink);
+  }
+  .place-light {
+    fill: var(--land-sun);
+  }
+  .place-door {
+    fill: color-mix(in srgb, var(--land-sun) 65%, var(--place-ink));
+  }
+  .place-moves {
+    position: absolute;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+  }
+  .place-smoke {
+    position: absolute;
+    left: 4px;
+    top: -66px;
+    opacity: 0;
+    animation: place-smoke 6s var(--ease-out) infinite;
+  }
+  .place-smoke + .place-smoke {
+    animation-delay: 3s;
+  }
+  .place-smoke path {
+    fill: none;
+    stroke: var(--place-ink);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .place-sails {
+    position: absolute;
+    left: -32px;
+    top: -78px;
+    animation: place-turn 16s linear infinite;
+  }
+  .place-sails svg {
+    display: block;
+    fill: var(--place-ink);
+  }
+  @keyframes place-smoke {
+    from {
+      transform: translate(0, 4px);
+      opacity: 0;
+    }
+    25% {
+      opacity: 0.55;
+    }
+    to {
+      transform: translate(9px, -22px);
+      opacity: 0;
+    }
+  }
+  @keyframes place-turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  /* A phone's page is still until it has settled (see Do). */
+  @media (max-width: 767px) {
+    .place-smoke,
+    .place-sails {
+      animation-delay: 6s;
+    }
+    .place-smoke + .place-smoke {
+      animation-delay: 9s;
+    }
+  }
+  @media (min-width: 768px) {
+    .land[data-place="settings"] {
+      height: 230px;
+    }
+    .place-hills[data-size="wide"] {
+      display: block;
+    }
+    .place-hills[data-size="phone"] {
+      display: none;
+    }
+  }
+
+  /* --- Remember: each thing in bold, and under it where it is --------- */
+  .remember-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+  }
+  .remember-search {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    border-bottom: 1px solid color-mix(in srgb, var(--text-1) 42%, transparent);
+    color: var(--text-2);
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .remember-search:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 1px 0 var(--accent);
+  }
+  .remember-search > svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+  }
+  .remember-search > input {
+    min-width: 0;
+    flex: 1;
+    height: 100%;
+    background: transparent;
+    font-size: 1.0625rem;
+    color: var(--text-1);
+    outline: none;
+  }
+  .remember-search > input::placeholder {
+    color: var(--text-2);
+  }
+  .remember-search > input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .remember-list {
+    display: grid;
+    margin-top: 10px;
+  }
+  .remember-item {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--border-default);
+  }
+  .remember-text {
+    min-width: 0;
+    flex: 1;
+  }
+  .remember-name {
+    font-size: 1.1875rem;
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--text-1);
+    overflow-wrap: anywhere;
+  }
+  .remember-name > button {
+    text-align: left;
+  }
+  /* The whole row opens the thing; its other buttons sit above this. */
+  .remember-name > button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+  }
+  .remember-name > button:focus-visible {
+    outline: none;
+  }
+  .remember-name > button:focus-visible::after {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+  .remember-where {
+    display: flex;
+    gap: 7px;
+    margin-top: 4px;
+    font-size: 1rem;
+    line-height: 1.4;
+    color: var(--text-1);
+    overflow-wrap: anywhere;
+  }
+  .remember-where > svg {
+    flex-shrink: 0;
+    width: 17px;
+    height: 17px;
+    margin-top: 2.5px;
+    color: var(--accent-text);
+  }
+  .remember-seen {
+    margin-top: 3px;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .remember-acts {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+  }
+  .remember-item .icon-chip {
+    transition: transform 160ms var(--ease-out);
+  }
+  .remember-item:active .icon-chip {
+    transform: scale(0.94);
+  }
+  @media (hover: hover) {
+    .remember-name {
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+    .remember-item:hover .remember-name {
+      color: var(--accent-text);
+    }
+  }
+  .remember-none {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 18px;
+    padding-block: 28px;
+    color: var(--text-2);
+  }
+  @media (min-width: 900px) {
+    .remember-bar {
+      gap: 24px;
+    }
+    .remember-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 72px;
     }
   }
 
@@ -4124,93 +4391,8 @@ h6 {
     font-weight: var(--weight-medium);
   }
 
-  /* --- Settings ----------------------------------------------------
-     Grouped lists: one rounded card per group, hairlines between rows. */
-  .settings-nav {
-    border-bottom: 1px solid var(--border-subtle);
-    background: color-mix(in srgb, var(--bg-base) 55%, var(--surface-modal));
-  }
-  @media (min-width: 768px) {
-    .settings-nav {
-      border-bottom: 0;
-      border-right: 1px solid var(--border-subtle);
-    }
-  }
-  .settings-tab {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    flex-shrink: 0;
-    padding: 0 12px;
-    border-radius: var(--radius-md);
-    color: var(--text-3);
-    font-size: var(--text-body);
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
-    transition:
-      color var(--dur-fast) var(--ease-out),
-      background-color var(--dur-fast) var(--ease-out);
-  }
-  @media (min-width: 768px) {
-    .settings-tab {
-      width: 100%;
-    }
-  }
-  @media (hover: hover) {
-    .settings-tab:hover {
-      color: var(--text-1);
-      background: var(--surface-hover);
-    }
-  }
-  .settings-tab[aria-current="page"] {
-    color: var(--text-1);
-    background: var(--surface-active);
-  }
-  .settings-tab[aria-current="page"] svg {
-    color: var(--accent-text);
-  }
-  .settings-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 20px 20px 16px;
-  }
-  @media (min-width: 768px) {
-    .settings-header {
-      padding: 28px 32px 20px;
-    }
-  }
-  .settings-group {
-    overflow: hidden;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border-subtle);
-    background: var(--surface-card);
-  }
-  .settings-row {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    min-height: 60px;
-    padding: 14px 16px;
-  }
-  .settings-row + .settings-row {
-    border-top: 1px solid var(--border-subtle);
-  }
-  .settings-row-control {
-    flex-shrink: 0;
-  }
-  .settings-row--stack {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-  .settings-row--stack .settings-row-control {
-    width: 100%;
-  }
-  /* Segmented controls that span their row, segments sharing it: always in
-     settings, and on phones for page toolbars (.segmented-fill). */
+  /* Segmented controls that span their row, segments sharing it:
+     on phones, for page toolbars (.segmented-fill). */
   @media (max-width: 767px) {
     .segmented-fill {
       width: 100%;
@@ -4220,16 +4402,6 @@ h6 {
       padding-inline: 8px;
     }
   }
-  .settings-segmented {
-    width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .settings-segmented > button {
-    flex: 1 1 0;
-    padding-inline: 10px;
-  }
-
   /* Colour swatch buttons: a 36px hit area around a smaller disc, with a
      ring on the chosen one. */
   .swatch {
@@ -4255,14 +4427,6 @@ h6 {
       box-shadow var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-out);
   }
-  .swatch-sm {
-    width: 36px;
-    height: 36px;
-  }
-  .swatch-sm > span {
-    width: 20px;
-    height: 20px;
-  }
   .swatch[aria-pressed="true"] > span {
     box-shadow:
       0 0 0 2px var(--surface-modal),
@@ -4270,67 +4434,6 @@ h6 {
   }
   .swatch:active > span {
     transform: scale(0.9);
-  }
-
-  /* Range: a thin track filled to --pct in the accent, and a soft thumb. */
-  .range {
-    appearance: none;
-    -webkit-appearance: none;
-    height: 24px;
-    background: transparent;
-    cursor: pointer;
-  }
-  .range::-webkit-slider-runnable-track {
-    height: 6px;
-    border-radius: var(--radius-full);
-    background: linear-gradient(
-      to right,
-      var(--accent) var(--pct, 50%),
-      var(--surface-active) var(--pct, 50%)
-    );
-  }
-  .range::-moz-range-track {
-    height: 6px;
-    border-radius: var(--radius-full);
-    background: var(--surface-active);
-  }
-  .range::-moz-range-progress {
-    height: 6px;
-    border-radius: var(--radius-full);
-    background: var(--accent);
-  }
-  .range::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 20px;
-    height: 20px;
-    margin-top: -7px;
-    border-radius: var(--radius-full);
-    background: var(--toggle-thumb);
-    box-shadow:
-      0 0 0 1px var(--border-default),
-      0 2px 6px rgba(0, 0, 0, 0.25);
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .range::-moz-range-thumb {
-    width: 20px;
-    height: 20px;
-    border: 0;
-    border-radius: var(--radius-full);
-    background: var(--toggle-thumb);
-    box-shadow:
-      0 0 0 1px var(--border-default),
-      0 2px 6px rgba(0, 0, 0, 0.25);
-  }
-  .range:active::-webkit-slider-thumb {
-    transform: scale(1.1);
-  }
-  .range:focus-visible {
-    outline: none;
-  }
-  .range:focus-visible::-webkit-slider-thumb {
-    box-shadow:
-      0 0 0 1px var(--border-default),
-      0 0 0 4px var(--accent-dim-hover);
   }
 
   /* Mobile drawer row hooks */

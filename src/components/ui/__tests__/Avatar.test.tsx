@@ -5,9 +5,8 @@ import { Avatar, chosenAvatarColor } from "@/components/ui/Avatar";
 /**
  * Contrast is checked against real backgrounds, not asserted by trusting a
  * formula: every color here is one this app actually renders an avatar
- * with (the default, every Settings > Avatar Color preset, and every
- * DEFAULT_DO_COLORS default) per src/lib/constants.ts and
- * SettingsModal.tsx's avatar-color picker.
+ * with (the default, every colour the old avatar picker offered, and every
+ * DEFAULT_DO_COLORS default) per src/lib/constants.ts.
  */
 function relativeLuminance(hex: string): number {
   const c = hex.replace("#", "");

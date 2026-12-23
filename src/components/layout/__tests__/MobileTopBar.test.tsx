@@ -34,7 +34,6 @@ beforeEach(() => {
   useAppStore.setState({
     isMobileDrawerOpen: false,
     isSearchModalOpen: false,
-    isSettingsModalOpen: false,
     userSettings: { display_name: "Alex" },
   });
 });
@@ -68,9 +67,10 @@ describe("MobileTopBar", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(useAppStore.getState().isSearchModalOpen).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Account settings" }));
-    expect(useAppStore.getState().isSettingsModalOpen).toBe(true);
-    expect(useAppStore.getState().settingsActiveTab).toBe("account");
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
   });
 
   it("does not present a pending count as zero", () => {

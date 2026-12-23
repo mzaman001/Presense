@@ -1,13 +1,18 @@
-import { Input } from "../ui/Input";
 import { useUserId } from "@/components/providers/SessionProvider";
 import { logger } from "@/lib/logger";
-import React, { useState, useEffect, useRef } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { useState, useEffect, useId, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, MapPin, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
 import { moveItemToTrashPatch } from "@/lib/item-lifecycle";
+import {
+  commonPlaces,
+  locationsQueryKey,
+  type LocationItem,
+} from "@/lib/locations";
 import { Button } from "@/components/ui/button";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,13 +25,25 @@ interface LocationAddPanelProps {
   isOpen: boolean;
   onClose: () => void;
   onLocationAdded?: () => void;
-  /* @todo: Untyped usage justified per TOOL-01 */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  itemToEdit?: any; // To support edit mode
+  /** Set to change a thing instead of adding one. */
+  itemToEdit?: LocationItem | null;
   initialName?: string;
 }
 
 type LocationFormValues = z.infer<typeof locationSchema>;
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p
+      id={`${id}-error`}
+      role="alert"
+      className="mt-2 text-[length:var(--text-body)] text-[var(--status-danger)]"
+    >
+      {message}
+    </p>
+  );
+}
 
 export function LocationAddPanel({
   isOpen,
@@ -39,6 +56,10 @@ export function LocationAddPanel({
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
+
+  const nameId = useId();
+  const placeId = useId();
+  const queryClient = useQueryClient();
 
   const {
     register,
@@ -64,6 +85,13 @@ export function LocationAddPanel({
     itemName: watch("itemName") ?? "",
     locationText: watch("locationText") ?? "",
   });
+  const place = watch("locationText") ?? "";
+  // From the list the page already holds, so opening costs no request.
+  const places = isOpen
+    ? commonPlaces(
+        queryClient.getQueryData<LocationItem[]>(locationsQueryKey("")) ?? [],
+      )
+    : [];
   const dirty =
     JSON.stringify(snapshot()) !== JSON.stringify(baselineRef.current);
   useUnsavedGuard(dirty);
@@ -110,7 +138,7 @@ export function LocationAddPanel({
             .eq("id", itemToEdit.id);
 
           if (error) throw error;
-          toast.success("Location updated");
+          toast.success("Saved");
         } else {
           const { error } = await supabase.from("locations").insert({
             user_id: userId,
@@ -119,7 +147,7 @@ export function LocationAddPanel({
           });
 
           if (error) throw error;
-          toast.success("Location logged");
+          toast.success("Got it. I’ll remember.");
         }
 
         if (onLocationAdded) onLocationAdded();
@@ -129,7 +157,7 @@ export function LocationAddPanel({
       logger.error("Save error:", err);
       setErrorMsg(friendlyError(err));
       toast.error(
-        itemToEdit ? "Failed to update location" : "Failed to log location",
+        itemToEdit ? "Couldn't save the change" : "Couldn't save it",
         { description: friendlyError(err) },
       );
     }
@@ -144,11 +172,11 @@ export function LocationAddPanel({
         .update(moveItemToTrashPatch())
         .eq("id", itemToEdit.id);
       if (error) throw error;
-      toast.success("Location moved to trash");
+      toast.success("Moved to trash");
       if (onLocationAdded) onLocationAdded();
       onClose();
     } catch (err: unknown) {
-      toast.error("Failed to delete location", {
+      toast.error("Couldn't move it to the trash", {
         description: friendlyError(err),
       });
     } finally {
@@ -156,12 +184,18 @@ export function LocationAddPanel({
     }
   };
 
+  const saveOnEnter = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    void handleSubmit(onSubmit)();
+  };
+
   return (
     <>
       <Sheet
         isOpen={isOpen}
         onClose={handleClose}
-        title={itemToEdit ? "Edit place" : "Remember where"}
+        title={itemToEdit ? "Where is it now?" : "Where did you put it?"}
         footer={
           <>
             {itemToEdit && (
@@ -169,7 +203,7 @@ export function LocationAddPanel({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="Delete this place"
+                aria-label="Move to trash"
                 onClick={() => setDeleteConfirm(true)}
                 className="-ml-2.5 !size-11 !rounded-full text-[var(--text-2)] hover:bg-[var(--status-danger-dim)] hover:text-[var(--status-danger)] md:-ml-4"
               >
@@ -216,47 +250,75 @@ export function LocationAddPanel({
             </div>
           )}
 
-          <Input
-            label="Item name"
-            type="text"
-            autoFocus
-            placeholder="Keys, passport, the good charger"
-            variant="default"
-            {...register("itemName")}
-            error={errors.itemName?.message}
-            aria-invalid={!!errors.itemName}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleSubmit(onSubmit)();
-              }
-            }}
-          />
+          <div>
+            <label className="panel-label" htmlFor={nameId}>
+              The thing
+            </label>
+            <div className="panel-field" data-invalid={!!errors.itemName}>
+              <input
+                id={nameId}
+                type="text"
+                autoFocus
+                placeholder="Keys, passport, the good charger"
+                {...register("itemName")}
+                aria-invalid={!!errors.itemName}
+                aria-describedby={errors.itemName && `${nameId}-error`}
+                onKeyDown={saveOnEnter}
+              />
+            </div>
+            <FieldError id={nameId} message={errors.itemName?.message} />
+          </div>
 
-          <Input
-            label="Location"
-            type="text"
-            placeholder="Top drawer of the desk"
-            variant="default"
-            {...register("locationText")}
-            error={errors.locationText?.message}
-            aria-invalid={!!errors.locationText}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleSubmit(onSubmit)();
-              }
-            }}
-          />
+          <div>
+            <label className="panel-label" htmlFor={placeId}>
+              Where it is
+            </label>
+            <div className="panel-field" data-invalid={!!errors.locationText}>
+              <MapPin aria-hidden="true" />
+              <input
+                id={placeId}
+                type="text"
+                placeholder="Top drawer of the desk"
+                {...register("locationText")}
+                aria-invalid={!!errors.locationText}
+                aria-describedby={errors.locationText && `${placeId}-error`}
+                onKeyDown={saveOnEnter}
+              />
+            </div>
+            <FieldError id={placeId} message={errors.locationText?.message} />
+            {places.length > 0 && (
+              <div
+                role="group"
+                aria-label="Places you use most"
+                className="panel-chips mt-2.5"
+              >
+                {places.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="chip"
+                    aria-pressed={
+                      place.trim().toLowerCase() === p.toLowerCase()
+                    }
+                    onClick={() =>
+                      setValue("locationText", p, { shouldValidate: true })
+                    }
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </form>
       </Sheet>
       <ConfirmModal
         isOpen={deleteConfirm}
         onClose={() => setDeleteConfirm(false)}
         onConfirm={confirmDelete}
-        title="Delete this place?"
-        description={`"${itemToEdit?.item_name}" and where you kept it will be removed.`}
-        confirmLabel="Delete"
+        title="Move it to the trash?"
+        description={`“${itemToEdit?.item_name}” and where you kept it stay in the trash for 30 days.`}
+        confirmLabel="Move to trash"
         confirmDestructive={true}
       />
       <ConfirmModal

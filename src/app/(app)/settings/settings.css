@@ -1,0 +1,541 @@
+/* Loaded by the Settings page alone: globals.css holds up every page's first
+   paint, and this would add about 75 ms to it on a phone. */
+@layer components {
+  /* On a computer the list sits beside the open section; on a phone the
+     list is its own screen (data-open). */
+  .settings-page {
+    display: grid;
+    margin-top: 28px;
+  }
+  @media (max-width: 767px) {
+    .settings-page {
+      /* Down to the foot of the scene. */
+      margin-top: 100px;
+    }
+    .settings-page[data-open="list"] > .settings-section,
+    .settings-page[data-open="section"] > .settings-list {
+      display: none;
+    }
+  }
+  .settings-list > a {
+    display: flex;
+    min-height: 68px;
+    align-items: center;
+    gap: 13px;
+    padding: 8px 14px;
+    color: var(--text-1);
+  }
+  .settings-list b {
+    display: block;
+    font-weight: var(--weight-medium);
+  }
+  .settings-list small {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .settings-list-icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+  }
+  .settings-list-icon > svg {
+    width: 21px;
+    height: 21px;
+  }
+  .settings-list-go {
+    width: 18px;
+    height: 18px;
+    color: var(--text-2);
+  }
+  @media (max-width: 767px) {
+    .settings-list {
+      overflow: hidden;
+      border: 1px solid var(--border-default);
+      border-radius: 18px;
+      background: var(--surface-card);
+    }
+    .settings-list > * + * {
+      border-top: 1px solid var(--border-default);
+    }
+    .settings-list > a:active {
+      background: color-mix(in srgb, var(--text-1) 5%, transparent);
+    }
+    .settings-list > a:focus-visible {
+      outline-offset: -3px;
+    }
+    .settings-list-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: color-mix(in srgb, var(--k) 13%, var(--surface-card));
+      color: var(--k);
+    }
+  }
+  .settings-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 26px;
+  }
+  .settings-section[data-switched="true"] {
+    animation: settings-in 220ms var(--ease-out);
+  }
+  @keyframes settings-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  .settings-section > header h2 {
+    font-size: 2rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--text-1);
+    outline: none;
+  }
+  .settings-section > header p {
+    margin-top: 6px;
+    color: var(--text-2);
+  }
+  .settings-saved {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+  .settings-saved > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .settings-back {
+    display: inline-flex;
+    justify-self: start;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin: -8px 0 -18px -4px;
+    padding-right: 8px;
+    font-size: 0.9375rem;
+    color: var(--text-2);
+  }
+  .settings-back > svg {
+    width: 20px;
+    height: 20px;
+  }
+  @media (min-width: 768px) {
+    .settings-page {
+      min-height: 420px;
+      margin-top: 128px;
+      grid-template-columns: 200px minmax(0, 1fr);
+      gap: 36px;
+    }
+    .settings-list {
+      display: grid;
+      align-content: start;
+      gap: 4px;
+    }
+    .settings-list > a {
+      min-height: 50px;
+      padding-block: 0;
+      border-radius: 15px;
+      color: var(--text-2);
+      transition:
+        color var(--dur-fast) var(--ease-out),
+        background-color var(--dur-fast) var(--ease-out);
+    }
+    .settings-list > a:hover {
+      background: color-mix(in srgb, var(--text-1) 4%, transparent);
+      color: var(--text-1);
+    }
+    .settings-list > a[aria-current="page"] {
+      background: color-mix(in srgb, var(--text-1) 8%, var(--bg-base));
+      color: var(--text-1);
+    }
+    .settings-list > a[aria-current="page"] b {
+      font-weight: var(--weight-semibold);
+    }
+    .settings-list > a[aria-current="page"] svg {
+      color: var(--accent-text);
+    }
+    .settings-list small,
+    .settings-list-go,
+    .settings-back {
+      display: none;
+    }
+    .settings-section {
+      max-width: 660px;
+    }
+  }
+  @media (min-width: 1100px) {
+    .settings-page {
+      grid-template-columns: 250px minmax(0, 1fr);
+      gap: 64px;
+    }
+  }
+
+  .settings-row {
+    min-height: 66px;
+    padding-block: 11px;
+  }
+  .settings-row:is(button):focus-visible {
+    outline-offset: -3px;
+  }
+  .settings-row small {
+    margin-top: 1px;
+    line-height: 1.45;
+  }
+  .settings-row > .chip {
+    flex-shrink: 0;
+  }
+  .settings-row .toggle-track,
+  .settings-switch .toggle-track {
+    display: block;
+    width: 48px;
+    height: 28px;
+  }
+  .settings-row .toggle-thumb,
+  .settings-switch .toggle-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  .settings-row .toggle-track.on .toggle-thumb,
+  .settings-switch .toggle-track.on .toggle-thumb {
+    transform: translateX(20px);
+  }
+  .settings-switch {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    min-width: 48px;
+    min-height: 44px;
+    border-radius: 14px;
+  }
+  .settings-name {
+    min-width: 0;
+    flex: 1;
+    height: 44px;
+    background: transparent;
+    text-align: right;
+    color: var(--text-1);
+    outline: none;
+  }
+  .settings-name::placeholder {
+    color: var(--text-3);
+  }
+  .settings-row:focus-within:has(.settings-name:focus) {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    border-radius: 17px 17px 0 0;
+  }
+  .settings-email {
+    min-width: 0;
+    font-size: 0.9375rem;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .settings-danger {
+    --k: var(--status-danger);
+    color: var(--k);
+  }
+  .settings-stepper {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+  }
+  .settings-stepper > output {
+    min-width: 68px;
+    text-align: center;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+  .settings-stepper > button,
+  .settings-pencil {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text-1) 8%, var(--surface-card));
+    color: var(--text-1);
+    transition:
+      transform 160ms var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+  .settings-stepper svg,
+  .settings-pencil > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .settings-stepper > button:active {
+    transform: scale(0.94);
+  }
+  .settings-stepper > button:disabled {
+    opacity: 0.4;
+  }
+  @media (hover: hover) {
+    .settings-stepper > button:hover:enabled,
+    .settings-row:hover > .settings-pencil {
+      background: color-mix(in srgb, var(--text-1) 14%, var(--surface-card));
+    }
+  }
+
+  /* Appearance: each theme as its own small sky. */
+  .settings-skies {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .settings-sky {
+    cursor: pointer;
+    text-align: center;
+    font-size: 0.875rem;
+    color: var(--text-1);
+  }
+  .settings-sky-art {
+    position: relative;
+    display: block;
+    height: 92px;
+    margin-bottom: 9px;
+    overflow: hidden;
+    border-radius: 18px;
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+    transition:
+      outline-color var(--dur-fast) var(--ease-out),
+      transform 160ms var(--ease-out);
+  }
+  .settings-sky:active .settings-sky-art {
+    transform: scale(0.98);
+  }
+  .settings-sky > input:checked + .settings-sky-art {
+    outline-color: var(--accent);
+  }
+  .settings-sky > input:focus-visible + .settings-sky-art {
+    outline-color: var(--text-1);
+  }
+  .settings-sky > input:checked ~ * {
+    font-weight: var(--weight-semibold);
+  }
+  .settings-sky-art > i,
+  .settings-time {
+    background: linear-gradient(
+      var(--sky-top),
+      var(--sky-mid) 52%,
+      var(--sky-low)
+    );
+  }
+  .settings-sky-art > i {
+    position: absolute;
+    inset: 0;
+  }
+  /* System shows both, the day and the night side of the same hill. */
+  .settings-sky-art > i + i {
+    clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+  }
+  .settings-sky-art > i::before,
+  .settings-time::before {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    background: var(--sky-sun);
+  }
+  .settings-sky-art > i::before {
+    top: 24px;
+    left: calc(50% - 12px);
+    width: 24px;
+    height: 24px;
+  }
+  .settings-sky-art > i:not(:only-child)::before {
+    left: 20%;
+  }
+  .settings-sky-art > i + i::before {
+    left: calc(80% - 24px);
+  }
+  .settings-sky-art > i::after {
+    content: "";
+    position: absolute;
+    inset: 60px -10% -30px;
+    border-radius: 50% 60% 0 0 / 60% 40% 0 0;
+    background: var(--sky-hill);
+  }
+  [data-sky="light"]:is(.settings-sky-art > i) {
+    --sky-top: #c9d8dc;
+    --sky-mid: #e6ebe6;
+    --sky-low: #f8efdf;
+    --sky-sun: #dc7d3c;
+    --sky-hill: #7a8a88;
+  }
+  [data-sky="dark"]:is(.settings-sky-art > i) {
+    --sky-top: #0b0e1c;
+    --sky-mid: #171b31;
+    --sky-low: #34304f;
+    --sky-sun: #f4e8d2;
+    --sky-hill: #191a2f;
+  }
+
+  /* Daily ritual: the hour each one comes, in its own sky, day and night
+     whatever the theme. */
+  .settings-times {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .settings-time {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    height: 210px;
+    flex-direction: column;
+    align-items: flex-start;
+    overflow: hidden;
+    padding: 18px;
+    border-radius: 22px;
+    color: var(--sky-text);
+  }
+  .settings-time[data-sky="morning"] {
+    --sky-top: #d9d3e2;
+    --sky-mid: #f1dfd8;
+    --sky-low: #fbd6b9;
+    --sky-sun: #d4603a;
+    --sky-far: #dcbcae;
+    --sky-near: #c39c92;
+    --sky-text: #211d17;
+    --sky-button: #f7f2ec;
+  }
+  .settings-time[data-sky="evening"] {
+    --sky-top: #231c36;
+    --sky-mid: #6b3a4e;
+    --sky-low: #d9774f;
+    --sky-sun: #ffb07c;
+    --sky-far: #6a3448;
+    --sky-near: #361d31;
+    --sky-text: #f4ede4;
+    --sky-button: #141118;
+  }
+  .settings-time::before {
+    z-index: -2;
+    right: 16%;
+    bottom: 66px;
+    width: 58px;
+    height: 58px;
+  }
+  .settings-time > svg {
+    position: absolute;
+    z-index: -1;
+    inset: auto 0 0;
+    width: 100%;
+    height: 96px;
+  }
+  .settings-time path:first-child {
+    fill: var(--sky-far);
+  }
+  .settings-time path:last-child {
+    fill: var(--sky-near);
+  }
+  .settings-time > h3 {
+    /* What the global heading rule (outside the layers) paints with. */
+    --color-text-1: var(--sky-text);
+    font-size: 0.9375rem;
+    font-weight: var(--weight-medium);
+  }
+  .settings-time > p {
+    margin-top: 2px;
+    font-family: var(--font-heading);
+    font-size: clamp(1.75rem, 1.2rem + 1.9vw, 2.375rem);
+    line-height: 1.15;
+  }
+  .settings-time-change {
+    height: 44px;
+    padding-inline: 18px;
+    border-radius: 22px;
+    background: var(--sky-button);
+    font-size: 0.875rem;
+    color: var(--sky-text);
+    transition: transform 160ms var(--ease-out);
+  }
+  .settings-time-change:active {
+    transform: scale(0.97);
+  }
+  @media (max-width: 767px) {
+    .settings-time {
+      padding: 16px;
+    }
+    .settings-time::before {
+      right: 14px;
+      bottom: 76px;
+      width: 48px;
+      height: 48px;
+    }
+  }
+
+  /* Focus: one round, each part as long as it takes. */
+  .settings-round {
+    display: flex;
+    height: 26px;
+    gap: 3px;
+  }
+  .settings-round > i {
+    flex-basis: 0;
+    min-width: 4px;
+    border-radius: 6px;
+    transition: flex-grow 260ms var(--ease-out);
+  }
+  .settings-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 12px;
+    font-size: 0.875rem;
+    color: var(--text-1);
+  }
+  .settings-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .settings-legend > span::before,
+  .settings-category-dot::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--k);
+  }
+  .settings-category-dot::before {
+    width: 14px;
+    height: 14px;
+  }
+  .settings-category-edit {
+    display: grid;
+    gap: 10px;
+    padding: 4px 15px 14px;
+  }
+  .settings-colors {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-left: -9px;
+  }
+  .settings-colors > .swatch {
+    width: 44px;
+    height: 44px;
+  }
+  .settings-colors > .swatch:focus-within {
+    outline: 2px solid var(--accent);
+  }
+  .settings-any-color {
+    background: conic-gradient(
+      #f87171,
+      #fbbf24,
+      #4ade80,
+      #2dd4bf,
+      #7692ff,
+      #f472b6,
+      #f87171
+    );
+  }
+}

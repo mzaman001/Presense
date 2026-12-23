@@ -187,25 +187,14 @@ const scenarios = [
     run: (page) => measureClose(page, () => page.keyboard.press("Escape")),
   },
   {
-    name: "settings open (rail click)",
-    run: (page) =>
-      measure(page, () =>
-        page.locator('aside button[aria-label="Settings"]').click(),
-      ),
-    after: async (page) => {
-      await page.keyboard.press("Escape");
-      await page.mouse.move(PARK.x, PARK.y, { steps: 4 });
+    name: "settings section switch",
+    before: async (page) => {
+      await page.locator('aside a[href="/settings"]').click();
+      await page.waitForURL((u) => u.pathname === "/settings");
       await page.waitForTimeout(800);
     },
-  },
-  {
-    name: "settings close",
-    before: async (page) => {
-      await page.locator('aside button[aria-label="Settings"]').click();
-      await page.mouse.move(PARK.x, PARK.y, { steps: 4 });
-      await page.waitForTimeout(900);
-    },
-    run: (page) => measureClose(page, () => page.keyboard.press("Escape")),
+    run: (page) =>
+      measure(page, () => page.locator('a[data-section="focus"]').click()),
   },
   {
     name: "rail nav Home -> Do",

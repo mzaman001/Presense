@@ -32,17 +32,6 @@ export const SearchModal = withPreload(
   () => import("@/components/features/SearchModal"),
 );
 
-export const SettingsModal = withPreload(
-  dynamic(
-    () =>
-      import("@/components/features/SettingsModal").then((m) => ({
-        default: m.SettingsModal,
-      })),
-    { ssr: false, loading: () => null },
-  ),
-  () => import("@/components/features/SettingsModal"),
-);
-
 export const StuckTaskHelp = dynamic(
   () =>
     import("@/components/features/StuckTaskHelp").then((m) => ({
@@ -63,14 +52,6 @@ export const PomodoroTimer = withPreload(
 );
 
 /**
- * Fetch Settings' code when the pointer reaches (or focus lands on) a button
- * that opens it, so its first open doesn't wait for the chunk. Not at idle
- * after load: fetching and evaluating the panels then cost ~100 ms of TBT on
- * /do and Home (measured 2026-10-13), for no earlier first paint.
- */
-export const preloadSettingsModal = () => SettingsModal.preload();
-
-/**
  * Mounts each modal only while it is open.
  *
  * `ssr: false` alone only skips server rendering — the chunks were still
@@ -84,21 +65,15 @@ export const preloadSettingsModal = () => SettingsModal.preload();
  * must stay mounted for as long as a session is counting down.
  */
 export function DynamicModals() {
-  const {
-    isCaptureModalOpen,
-    isSearchModalOpen,
-    isSettingsModalOpen,
-    hasTimer,
-    hasStuckHelp,
-  } = useAppStore(
-    useShallow((s) => ({
-      isCaptureModalOpen: s.isCaptureModalOpen,
-      isSearchModalOpen: s.isSearchModalOpen,
-      isSettingsModalOpen: s.isSettingsModalOpen,
-      hasTimer: s.activeTimer !== null,
-      hasStuckHelp: s.stuckHelpTask !== null,
-    })),
-  );
+  const { isCaptureModalOpen, isSearchModalOpen, hasTimer, hasStuckHelp } =
+    useAppStore(
+      useShallow((s) => ({
+        isCaptureModalOpen: s.isCaptureModalOpen,
+        isSearchModalOpen: s.isSearchModalOpen,
+        hasTimer: s.activeTimer !== null,
+        hasStuckHelp: s.stuckHelpTask !== null,
+      })),
+    );
 
   // Bring back a focus session that was open before a reload or a closed
   // tab. Its countdown was always saved, but the open timer itself wasn't,
@@ -122,7 +97,6 @@ export function DynamicModals() {
       <AnimatePresence>
         {isCaptureModalOpen && <CaptureModal key="capture" />}
         {isSearchModalOpen && <SearchModal key="search" />}
-        {isSettingsModalOpen && <SettingsModal key="settings" />}
       </AnimatePresence>
       {hasStuckHelp && <StuckTaskHelp />}
       {hasTimer && <PomodoroTimer />}

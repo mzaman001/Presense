@@ -24,3 +24,15 @@ export function isNavActive(pathname: string, href: string): boolean {
   const root = href === "/remember/locations" ? "/remember" : href;
   return pathname === root || (root !== "/" && pathname.startsWith(`${root}/`));
 }
+
+/** Places in the menus that aren't spaces. */
+const toolTitles = { "/trash": "Trash", "/settings": "Settings" };
+
+/** The page's name for the phone's top bar. */
+export function pageTitle(pathname: string): string {
+  const space = navItems.find((item) => isNavActive(pathname, item.href));
+  const tool = Object.entries(toolTitles).find(([href]) =>
+    isNavActive(pathname, href),
+  );
+  return space?.label ?? tool?.[1] ?? "Presense";
+}

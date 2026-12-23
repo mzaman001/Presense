@@ -33,6 +33,14 @@ export function requestReminderPermission(): Promise<NotificationPermission> {
   return Notification.requestPermission();
 }
 
+/** Why reminders can't be switched on here, and what to do about it. */
+export const REMINDERS_ELSEWHERE = {
+  "needs-home-screen":
+    "On iPhone and iPad, add Presense to your Home Screen first: tap Share, then Add to Home Screen, and open it from there.",
+  unsupported:
+    "This browser can't show notifications. The planning ritual still opens when you come back to Presense.",
+} as const;
+
 /**
  * How to unblock notifications, for the device in hand. Browsers never ask
  * again once a site is blocked, so this is the only way back; a vague

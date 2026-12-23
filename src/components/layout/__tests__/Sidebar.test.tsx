@@ -19,8 +19,10 @@ const inbox = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 
+const prefetch = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
+  useRouter: () => ({ prefetch }),
 }));
 vi.mock("@/hooks/useInboxCount", () => ({ useInboxCount: () => inbox }));
 
@@ -60,7 +62,6 @@ beforeEach(() => {
       shutdown_time: "17:00",
       last_ritual_date: "2026-09-17",
     },
-    settingsActiveTab: "appearance",
   });
 });
 
@@ -237,11 +238,17 @@ describe("Sidebar", () => {
     expect(inbox.refetch).toHaveBeenCalledOnce();
   });
 
-  it("names the account control Account settings and opens the account tab", () => {
+  it("links the account control and Settings, and fetches them on intent", () => {
+    navigation.pathname = "/settings";
     renderSidebar();
-    fireEvent.click(screen.getByRole("button", { name: /Account settings$/ }));
-    expect(useAppStore.getState().isSettingsModalOpen).toBe(true);
-    expect(useAppStore.getState().settingsActiveTab).toBe("account");
+    const account = screen.getByRole("link", { name: /Account settings$/ });
+    expect(account).toHaveAttribute("href", "/settings?section=account");
+    const settings = screen.getByRole("link", { name: "Settings" });
+    expect(settings).toHaveAttribute("href", "/settings");
+    expect(settings).toHaveAttribute("aria-current", "page");
+    expect(prefetch).not.toHaveBeenCalled();
+    fireEvent.focus(settings);
+    expect(prefetch).toHaveBeenCalledWith("/settings");
   });
 
   it("places daily planning under Quick Capture, outside the Spaces list", () => {

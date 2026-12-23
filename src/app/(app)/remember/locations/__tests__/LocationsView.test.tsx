@@ -29,12 +29,14 @@ import { LocationsView } from "@/app/(app)/remember/locations/LocationsView";
 
 describe("LocationsView", () => {
   it("opens a place from a real, focusable Edit button", async () => {
+    // The view loads it on demand; here only the opening is timed.
+    await import("@/components/features/LocationAddPanel");
     await act(async () => {
       render(
         <Suspense fallback={null}>
           <LocationsView
             itemsPromise={Promise.resolve([place] as never)}
-            renderedAt={Date.now()}
+            clock={{ timeZone: "UTC", now: Date.now() }}
           />
         </Suspense>,
       );
